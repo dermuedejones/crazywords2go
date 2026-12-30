@@ -46,4 +46,5 @@ jobs:
         run: |
           test -f "crazywords2go-${TAG#v}.tgz"
           sha256sum *.tgz > SHA256SUMS
+          cp "crazywords2go-${TAG#v}.tgz" crazywords2go.tgz
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes *.tgz SHA256SUMS

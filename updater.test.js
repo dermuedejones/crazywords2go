@@ -15,6 +15,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const name = "crazywords2go";
+const latest =
+  "https://api.github.com/repos/dermuedejones/crazywords2go/releases/latest";
+const release =
+  "https://github.com/dermuedejones/crazywords2go/releases/download/v1.10.0/";
 const archive = name + "-1.10.0.tgz";
 const pkg = {
   name,
@@ -51,20 +55,12 @@ test("only install a newer verified release while idle", async (t) => {
     checksum,
     metadata = pkg,
     idle = true,
+    status = 200,
   } = {}) =>
     installUpdate(
       () => idle,
       async (cwd, program, args) => {
         if (program === "npm" && args[0] === "root") return root;
-        if (program === "gh" && args[1] === "view") return tag;
-        if (program === "gh" && args[1] === "download") {
-          assert.equal(args[2], tag);
-          writeFileSync(join(cwd, archive), "test");
-          const hash =
-            checksum || createHash("sha256").update("test").digest("hex");
-          writeFileSync(join(cwd, "SHA256SUMS"), hash + "  " + archive + "\n");
-          return;
-        }
         if (program === "tar") return JSON.stringify(metadata);
         assert.equal(program, "npm");
         assert.ok(
@@ -72,10 +68,20 @@ test("only install a newer verified release while idle", async (t) => {
         );
         installs++;
       },
+      async (url, options) => {
+        assert.equal(new Headers(options?.headers).has("Authorization"), false);
+        if (url === latest) return Response.json({ tag_name: tag }, { status });
+        if (url === release + archive) return new Response("test");
+        assert.equal(url, release + "SHA256SUMS");
+        const hash =
+          checksum || createHash("sha256").update("test").digest("hex");
+        return new Response(hash + "  " + archive + "\n");
+      },
     );
   assert.equal(await run({ tag: "v1.1.9" }), false);
   assert.equal(await run({ tag: "v1.2.0" }), false);
   await assert.rejects(run({ tag: "v1.10.0-beta" }), /stable/);
+  await assert.rejects(run({ status: 403 }));
   await assert.rejects(run({ checksum: "invalid" }), /checksum/);
   await assert.rejects(
     run({ metadata: { ...pkg, version: "2.0.0" } }),
@@ -97,7 +103,7 @@ test(
   (t) => {
     const { temp, home } = fixture(t);
     const env = {
-      PATH: temp + ":" + process.env.PATH,
+      PATH: process.env.PATH,
       HOME: temp,
       npm_config_prefix: temp,
       npm_config_cache: join(temp, "cache"),
@@ -113,6 +119,17 @@ test(
       join(home, "server.js"),
       `
     import { handleUpdates, watchUpdates } from "./updater.js";
+    import { isMainThread } from "node:worker_threads";
+    import { readFileSync } from "node:fs";
+    globalThis.fetch = async url => {
+      if (url === "${latest}") {
+        // Only the periodic check in the worker should find a newer release.
+        return Response.json({tag_name: isMainThread ? "v1.2.0" : "v1.10.0"});
+      }
+      if (url === "${release}SHA256SUMS") return new Response(readFileSync("SHA256SUMS"));
+      if (url === "${release}${archive}") return new Response(readFileSync("${archive}"));
+      throw new Error("Unexpected URL " + url);
+    };
     await handleUpdates();
     let connections = 1;
     const server = {
@@ -130,19 +147,6 @@ test(
       "console.log('upgraded', ...process.argv.slice(2));",
     );
     exec("tar", "-czf", archive, "package");
-    // The fake CLI reports a newer release only at the second check.
-    writeFileSync(
-      join(temp, "gh"),
-      `#!/bin/sh
-set -eu
-if [ "$2" = view ]; then
-  if [ -e "$HOME/checked" ]; then echo v1.10.0; else touch "$HOME/checked"; echo v1.2.0; fi
-else
-  cp "$HOME/${archive}" "$HOME/SHA256SUMS" .
-fi
-`,
-      { mode: 0o700 },
-    );
     const hash = createHash("sha256")
       .update(readFileSync(join(temp, archive)))
       .digest("hex");

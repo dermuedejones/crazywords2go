@@ -4,15 +4,13 @@ A German word-invention game for 3–8 people. Run one Node.js server and play f
 
 ## One-line install or upgrade
 
-Use Node.js 22 or newer, npm with a user-writable global prefix, and GitHub CLI (`gh`). This repository is private. Run `gh auth login` once with an account that can read its releases. The server account needs the same access for updates. Keep GitHub credentials on the server.
-
-On Linux or macOS with `shasum`, paste this line to download the latest release, verify its checksum and install it. This also upgrades v1.0.0, which predates the built-in updater.
+Use Node.js 22 or newer and npm with a user-writable global prefix. The public release works without a GitHub account or GitHub CLI. Run this command once to install the game or migrate from v1.1.1 and earlier.
 
 ```sh
-(d=$(mktemp -d) && cd "$d" && gh release download -R github.com/dermuedejones/crazywords2go -p 'crazywords2go-*.tgz' -p SHA256SUMS && shasum -a 256 -c SHA256SUMS && npm install -g --offline --ignore-scripts --engine-strict ./crazywords2go-*.tgz)
+npm install -g --ignore-scripts --engine-strict https://github.com/dermuedejones/crazywords2go/releases/latest/download/crazywords2go.tgz
 ```
 
-If only `sha256sum` is available, replace `shasum -a 256` with `sha256sum`. You can also download the archive from [Releases](https://github.com/dermuedejones/crazywords2go/releases/latest) and run `npm install -g --offline --ignore-scripts ./crazywords2go-1.1.1.tgz` using the downloaded filename. The package bundles all runtime dependencies.
+For offline installation, download the **versioned** archive and `SHA256SUMS` from [Releases](https://github.com/dermuedejones/crazywords2go/releases/latest). Verify it with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS`. Run `npm install -g --offline --ignore-scripts ./crazywords2go-1.1.2.tgz` using the downloaded filename. The package bundles all runtime dependencies.
 
 ## Run the server
 
@@ -28,7 +26,7 @@ To run without any GitHub checks, use `crazywords2go`. The default port is 3000.
 | `crazywords2go --update` | Checks once, installs a newer release if available and exits. Restart any running instance yourself. |
 | `crazywords2go --debug` | Starts a local-only server with a solo test option. |
 
-The updater uses `gh`, `tar` and the same npm global prefix you used to install the game. It validates the release tag, SHA-256 checksum, package name, version and executable. Enable it only if you trust the repository's release publishers. Source checkouts use Git for updates.
+The updater uses public GitHub HTTPS downloads, `tar` and the same npm global prefix you used to install the game. It validates the release tag, SHA-256 checksum, package name, version and executable. Enable it only if you trust the repository's release publishers. Source checkouts use Git for updates.
 
 ## Play with friends
 

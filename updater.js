@@ -1,14 +1,14 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isMainThread, Worker } from "node:worker_threads";
 
-const repo = "github.com/dermuedejones/crazywords2go";
+const repo = "dermuedejones/crazywords2go";
 const name = "crazywords2go";
 const home = dirname(fileURLToPath(import.meta.url));
 const execute = promisify(execFile);
@@ -29,15 +29,22 @@ async function run(cwd, command, args) {
     timeout: 60_000,
     env: {
       ...process.env,
-      GH_PROMPT_DISABLED: "1",
-      GH_NO_UPDATE_NOTIFIER: "1",
       npm_config_update_notifier: "false",
     },
   });
   return stdout.trim();
 }
 
-export async function installUpdate(idle, command = run) {
+export async function installUpdate(idle, command = run, request = fetch) {
+  async function download(url) {
+    const response = await request(url, {
+      headers: { "User-Agent": name },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok)
+      throw new Error(`GitHub returned HTTP ${response.status}.`);
+    return response;
+  }
   const temp = await mkdtemp(join(tmpdir(), "crazywords2go-"));
   const invoke = (program, ...args) => command(temp, program, args);
   try {
@@ -50,17 +57,10 @@ export async function installUpdate(idle, command = run) {
     const { version } = JSON.parse(
       await readFile(join(home, "package.json"), "utf8"),
     );
-    const tag = await invoke(
-      "gh",
-      "release",
-      "view",
-      "-R",
-      repo,
-      "--json",
-      "tagName",
-      "--jq",
-      ".tagName",
+    const release = await download(
+      `https://api.github.com/repos/${repo}/releases/latest`,
     );
+    const { tag_name: tag } = await release.json();
     if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag))
       throw new Error("Expected a stable GitHub release tag.");
     const latest = tag.slice(1);
@@ -68,24 +68,15 @@ export async function installUpdate(idle, command = run) {
       return false;
 
     const archive = `${name}-${latest}.tgz`;
-    await invoke(
-      "gh",
-      "release",
-      "download",
-      tag,
-      "-R",
-      repo,
-      "-p",
-      archive,
-      "-p",
-      "SHA256SUMS",
+    const base = `https://github.com/${repo}/releases/download/${tag}/`;
+    const sums = await (await download(base + "SHA256SUMS")).text();
+    const bytes = Buffer.from(
+      await (await download(base + archive)).arrayBuffer(),
     );
-    const sums = await readFile(join(temp, "SHA256SUMS"), "utf8");
-    const sha = createHash("sha256")
-      .update(await readFile(join(temp, archive)))
-      .digest("hex");
+    const sha = createHash("sha256").update(bytes).digest("hex");
     if (sums.trim() !== `${sha}  ${archive}`)
       throw new Error("Release checksum mismatch.");
+    await writeFile(join(temp, archive), bytes);
     const pkg = JSON.parse(
       await invoke("tar", "-xOf", archive, "package/package.json"),
     );
@@ -117,7 +108,7 @@ export async function installUpdate(idle, command = run) {
 
 function report(error) {
   console.error(
-    "Update failed. Check gh authentication and npm permissions.",
+    "Update failed. Check GitHub connectivity and npm permissions.",
     error.message,
   );
 }
