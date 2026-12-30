@@ -1,5 +1,6 @@
 const seconds = 5;
 const rate = 16000;
+const maxFileSize = 5 * 1024 * 1024;
 let current;
 
 // Decode the browser's native recording format locally, resampling to 16 kHz.
@@ -44,12 +45,62 @@ function release(stream) {
 }
 
 function cancelCapture(session) {
+  session.picker?.remove();
+  session.picker = null;
   const capture = session.capture;
   if (!capture) return;
   session.capture = null;
   clearTimeout(capture.timer);
   if (capture.recorder?.state === "recording") capture.recorder.stop();
   release(capture.stream);
+}
+
+function pickAudio(session, record) {
+  // Keep the picker outside <main>. Another player's submission redraws the
+  // whole game while the OS recorder or file picker may still be open.
+  session.picker?.remove();
+  const input = document.createElement("input");
+  session.picker = input;
+  input.type = "file";
+  input.hidden = true;
+  input.accept = record
+    ? "audio/*"
+    : "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.webm,.3gp,.amr";
+  if (record) input.setAttribute("capture", "");
+  function closePicker() {
+    input.remove();
+    if (session.picker === input) session.picker = null;
+  }
+  input.oncancel = closePicker;
+  input.onchange = async () => {
+    if (session !== current || session.picker !== input) return;
+    const file = input.files[0];
+    closePicker();
+    if (!file) return;
+    if (!file.size || file.size > maxFileSize) {
+      session.error =
+        "Die Datei ist leer oder größer als 5 MB. Wähle eine kurze Aufnahme.";
+      draw();
+      return;
+    }
+    const capture = { importing: true };
+    session.capture = capture;
+    session.error = "";
+    draw();
+    try {
+      const clip = await wavData(file);
+      if (session.capture !== capture) return;
+      session.clip = clip;
+    } catch {
+      if (session.capture !== capture) return;
+      session.error =
+        "Diese Aufnahme lässt sich nicht öffnen. Versuche eine WAV- oder MP3-Datei.";
+    }
+    session.capture = null;
+    draw();
+  };
+  document.body.append(input);
+  input.click();
 }
 
 async function start(session) {
@@ -169,28 +220,34 @@ function draw() {
         clearAudio(session);
         draw();
       });
-      note = "Beim Abgeben schickst du die Aufnahme mit.";
+      note = "Beim Abgeben sendest du diesen Ausschnitt mit (max. 5 s).";
     }
   } else if (mode === "record") {
-    if (!isSecureContext) {
-      note = "Sprachaufnahme nur über HTTPS oder localhost möglich.";
-    } else if (
-      !navigator.mediaDevices?.getUserMedia ||
-      !window.MediaRecorder ||
-      !window.OfflineAudioContext
-    ) {
+    if (!window.OfflineAudioContext) {
       note = "Dieser Browser unterstützt keine Sprachaufnahme.";
     } else if (!capture) {
-      button("Aussprache aufnehmen · 5 s", () => start(session), "mic");
-      note =
-        "Optional für die Auflösung. Nimm dich außer Hörweite der anderen auf.";
+      const direct =
+        window.isSecureContext &&
+        navigator.mediaDevices?.getUserMedia &&
+        window.MediaRecorder;
+      button(
+        "Aussprache aufnehmen · 5 s",
+        () => (direct ? start(session) : pickAudio(session, true)),
+        "mic",
+      );
+      if (!direct || error)
+        button("Audiodatei wählen", () => pickAudio(session, false));
+      note = direct
+        ? "Optional für die Auflösung. Nimm dich außer Hörweite der anderen auf."
+        : "Kein Rekorder? Nutze die Sprachmemo-App und wähle die Datei. Nur die ersten 5 Sekunden werden übernommen (max. 5 MB).";
     } else if (capture.recorder?.state === "recording") {
       button("Aufnahme stoppen", () => stop(capture), "recording");
       note = "Sprich jetzt. Nach fünf Sekunden endet die Aufnahme.";
     } else {
-      note = capture.recorder
-        ? "Aufnahme wird verarbeitet …"
-        : "Bitte erlaube den Mikrofonzugriff.";
+      note =
+        capture.recorder || capture.importing
+          ? "Aufnahme wird verarbeitet …"
+          : "Bitte erlaube den Mikrofonzugriff.";
       button("Abbrechen", () => {
         cancelCapture(session);
         draw();
@@ -223,7 +280,7 @@ export function getClip() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && current?.capture) {
+  if (document.hidden && current?.capture && !current.capture.importing) {
     cancelCapture(current);
     draw();
   }

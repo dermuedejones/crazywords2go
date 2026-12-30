@@ -12,7 +12,7 @@ On Linux or macOS with `shasum`, paste this line to download the latest release,
 (d=$(mktemp -d) && cd "$d" && gh release download -R github.com/dermuedejones/crazywords2go -p 'crazywords2go-*.tgz' -p SHA256SUMS && shasum -a 256 -c SHA256SUMS && npm install -g --offline --ignore-scripts --engine-strict ./crazywords2go-*.tgz)
 ```
 
-If only `sha256sum` is available, replace `shasum -a 256` with `sha256sum`. You can also download the archive from [Releases](https://github.com/dermuedejones/crazywords2go/releases/latest) and run `npm install -g --offline --ignore-scripts ./crazywords2go-1.1.0.tgz` using the downloaded filename. The package bundles all runtime dependencies.
+If only `sha256sum` is available, replace `shasum -a 256` with `sha256sum`. You can also download the archive from [Releases](https://github.com/dermuedejones/crazywords2go/releases/latest) and run `npm install -g --offline --ignore-scripts ./crazywords2go-1.1.1.tgz` using the downloaded filename. The package bundles all runtime dependencies.
 
 ## Run the server
 
@@ -38,7 +38,14 @@ The updater uses `gh`, `tar` and the same npm global prefix you used to install 
 4. After everyone votes, the server shows each word for seven seconds, then reveals guesses every 2.5 seconds and shows the solution for five seconds. The host can pause, resume or step forward. Tap **Aussprache anhören** during the reveal or replay clips on the scoreboard. The host starts the next round from there.
 5. The highest score after six rounds wins. Ties are shared. Open **Spielregeln** for the full German instructions.
 
-**Recording requires HTTPS or localhost and microphone permission.** Plain HTTP on a LAN IP works for the rest of the game. For phones with recording or remote play, put a single server process behind a trusted HTTPS reverse proxy with access controls for your group. Allow JSON requests of at least 216 KB. GitHub Pages cannot host the game server.
+### Voice clips on phones
+
+- **HTTP on a private Wi-Fi network** — Tap **Aussprache aufnehmen** to request the phone's recorder. Some browsers open only a file picker. In that case, record a voice memo, save it to Files and use **Audiodatei wählen**. The browser must support the file format.
+- **HTTPS or localhost** — Supported browsers record directly with microphone permission. If access fails, use the audio file option.
+
+Choose a short recording up to 5 MB. The browser converts the first five seconds locally. You can listen to or delete the clip before **Wort abgeben** sends it. The original file stays on the device. HTTP traffic is unencrypted, so use it only on a trusted network.
+
+For remote play, put a single server process behind a trusted HTTPS reverse proxy with access controls for your group. Allow JSON requests of at least 216 KB. GitHub Pages cannot host the game server.
 
 The server holds rooms and recordings in memory. Only players in that room can retrieve a clip during its word reveal or on that round's scoreboard. Starting another round, resetting the game or expiring the room clears its clips. Rooms expire after two hours without authenticated requests. Open tabs keep polling. Restarting clears all rooms. If someone loses their session, the host can cancel the game and start a fresh room.
 
