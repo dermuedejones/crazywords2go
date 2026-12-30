@@ -1,9 +1,18 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  access,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isMainThread, Worker } from "node:worker_threads";
@@ -11,6 +20,12 @@ import { isMainThread, Worker } from "node:worker_threads";
 const repo = "dermuedejones/crazywords2go";
 const name = "crazywords2go";
 const home = dirname(fileURLToPath(import.meta.url));
+const root = dirname(home);
+const marker = join(root, "portable.json");
+const portable =
+  basename(home) === "app" &&
+  existsSync(marker) &&
+  JSON.parse(readFileSync(marker, "utf8")).portable === true;
 const execute = promisify(execFile);
 const reload = 75;
 const hour = 60 * 60 * 1000;
@@ -35,24 +50,61 @@ async function run(cwd, command, args) {
   return stdout.trim();
 }
 
+// The stable launcher lives one level above the replaceable app directory.
+// Stage on the same filesystem so both directory moves work on Windows too.
+async function replacePortable(temp, archive, invoke, idle) {
+  const staged = join(temp, "package");
+  const previous = join(root, "previous");
+  await invoke("tar", "-xzf", archive);
+  for (const file of [
+    "public/index.html",
+    "server.js",
+    "updater.js",
+    "game.js",
+    "node_modules/qrcode-svg/package.json",
+  ]) {
+    await access(join(staged, file));
+  }
+  if (!idle()) return false;
+  if (existsSync(previous)) {
+    const backup = JSON.parse(
+      await readFile(join(previous, "package.json"), "utf8"),
+    );
+    if (backup.name !== name) throw new Error("Unrecognized backup directory.");
+    await rename(previous, join(temp, "old"));
+  }
+  await rename(home, previous);
+  try {
+    await rename(staged, home);
+  } catch (error) {
+    await rename(previous, home);
+    throw error;
+  }
+  return true;
+}
+
 export async function installUpdate(idle, command = run, request = fetch) {
   async function download(url) {
     const response = await request(url, {
       headers: { "User-Agent": name },
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(url.endsWith("/latest") ? 5000 : 30000),
     });
     if (!response.ok)
       throw new Error(`GitHub returned HTTP ${response.status}.`);
     return response;
   }
-  const temp = await mkdtemp(join(tmpdir(), "crazywords2go-"));
+  const temp = await mkdtemp(
+    join(portable ? root : tmpdir(), "crazywords2go-"),
+  );
   const invoke = (program, ...args) => command(temp, program, args);
   try {
-    const root = await invoke("npm", "root", "--global");
-    if (join(await realpath(root), name) !== home)
-      throw new Error(
-        "Run the globally installed crazywords2go with its original npm prefix.",
-      );
+    if (!portable) {
+      const prefix = await invoke("npm", "root", "--global");
+      if (join(await realpath(prefix), name) !== home)
+        throw new Error(
+          "For an unpacked installation, use CrazyWords2Go.zip and start its top-level server.js.",
+        );
+    }
 
     const { version } = JSON.parse(
       await readFile(join(home, "package.json"), "utf8"),
@@ -87,18 +139,28 @@ export async function installUpdate(idle, command = run, request = fetch) {
     )
       throw new Error("Unexpected release package or version.");
 
-    if (!idle()) return false;
-    await invoke(
-      "npm",
-      "install",
-      "--global",
-      "--offline",
-      "--ignore-scripts",
-      "--engine-strict",
-      "--no-audit",
-      "--no-fund",
-      "./" + archive,
-    );
+    if (portable) {
+      const minimum = /^>=(\d+)$/.exec(pkg.engines?.node);
+      if (
+        !minimum ||
+        Number(minimum[1]) > Number(process.versions.node.split(".")[0])
+      )
+        throw new Error("This release requires Node.js " + pkg.engines?.node);
+      if (!(await replacePortable(temp, archive, invoke, idle))) return false;
+    } else {
+      if (!idle()) return false;
+      await invoke(
+        "npm",
+        "install",
+        "--global",
+        "--offline",
+        "--ignore-scripts",
+        "--engine-strict",
+        "--no-audit",
+        "--no-fund",
+        "./" + archive,
+      );
+    }
     console.log(`Installed ${name} ${tag}.`);
     return true;
   } finally {
@@ -107,25 +169,44 @@ export async function installUpdate(idle, command = run, request = fetch) {
 }
 
 function report(error) {
-  console.error(
-    "Update failed. Check GitHub connectivity and npm permissions.",
-    error.message,
-  );
+  console.error("Update fehlgeschlagen.", error.message);
 }
 
 export async function handleUpdates() {
-  const manual = process.argv.includes("--update");
-  if (!isMainThread || (!manual && !process.argv.includes("--auto-update")))
+  if (!isMainThread) return;
+  const args = process.argv.slice(2);
+  const { version } = JSON.parse(
+    await readFile(join(home, "package.json"), "utf8"),
+  );
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(`CrazyWords2Go v${version}
+  --debug        Lokales Testspiel mit Bots
+  --update       Update prüfen, ggf. installieren und beenden
+  --auto-update  Zusätzlich stündlich nach Updates suchen, wenn kein Raum offen ist
+  --no-update    Ohne Update-Prüfung starten
+  --version      Version anzeigen`);
+    process.exit(0);
+  }
+  if (args.includes("--version")) {
+    console.log(version);
+    process.exit(0);
+  }
+  const manual = args.includes("--update");
+  const periodic = args.includes("--auto-update");
+  if (args.includes("--no-update")) return;
+  // Portable releases always check, including when started with --debug.
+  // Never replace a development checkout automatically.
+  if (!portable && !manual && !periodic && basename(root) !== "node_modules")
     return;
   try {
+    console.log(`CrazyWords2Go v${version} · Suche nach Updates …`);
     const changed = await installUpdate(() => true);
-    if (manual) {
-      if (!changed) console.log("No newer release.");
-      process.exit(0);
-    }
+    if (!changed) console.log("Kein Update verfügbar.");
+    if (manual) process.exit(0);
   } catch (error) {
     report(error);
     if (manual) process.exit(1);
+    console.warn(`Starte die vorhandene Version v${version}.`);
   }
 
   // A fresh worker loads the installed modules. The service keeps one PID and

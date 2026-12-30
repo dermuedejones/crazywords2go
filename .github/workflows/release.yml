@@ -12,39 +12,108 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npm test
-      - run: |
-          npm pack --silent
-          npm install --prefix /tmp/game --offline --no-audit --ignore-scripts ./*.tgz
-          /tmp/game/node_modules/.bin/crazywords2go &
+      - name: Build both installers and test the npm package
+        run: |
+          archive=$(npm pack --silent)
+          bash scripts/build-portable.sh "$archive"
+          npm install --prefix /tmp/game --offline --no-audit --ignore-scripts "./$archive"
+          /tmp/game/node_modules/.bin/crazywords2go --no-update &
           pid=$!
           trap 'kill "$pid"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://localhost:3000/ | grep 'Crazy Words'
-      - uses: actions/upload-artifact@v4
+      - name: Test portable Bash launcher and interrupted update recovery
+        run: |
+          unzip -q CrazyWords2Go.zip -d "$RUNNER_TEMP"
+          root="$RUNNER_TEMP/CrazyWords2Go"
+          mv "$root/app" "$root/previous"
+          PORT=3013 bash "$root/start.sh" --debug --no-update &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:3013/ | grep 'data-debug'
+          test -f "$root/app/server.js"
+      - uses: actions/upload-artifact@v7
         with:
           name: package
-          path: '*.tgz'
-  release:
+          path: |
+            crazywords2go-*.tgz
+            CrazyWords2Go.zip
+
+  windows:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test portable.test.js
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - name: Test portable PowerShell launcher from a path with spaces
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'Portable test'
+          Expand-Archive -LiteralPath CrazyWords2Go.zip -DestinationPath $root
+          $launcher = Join-Path $root 'CrazyWords2Go\Start.ps1'
+          function Test-DebugPage($process) {
+            try {
+              $page = curl.exe --retry 5 --retry-connrefused -fsS "http://127.0.0.1:$env:PORT/"
+              if ($LASTEXITCODE -ne 0 -or ($page -join '') -notmatch 'data-debug') {
+                throw 'The Windows launcher did not serve the debug page.'
+              }
+            } finally {
+              if (-not $process.HasExited) { taskkill.exe /PID $process.Id /T /F }
+            }
+          }
+          $env:PORT = '3013'
+          Test-DebugPage (Start-Process pwsh -PassThru -NoNewWindow -ArgumentList "-NoProfile -File `"$launcher`" --debug --no-update")
+
+          # Hide node from Debug.cmd. A simulated cached fnm runtime must work offline.
+          $env:NODE_DIR = Split-Path (Get-Command node.exe).Source
+          Set-Content (Join-Path $root 'fnm.cmd') -Encoding ascii -Value @'
+          @echo off
+          if "%1"=="env" echo $env:PATH = "$env:NODE_DIR;$env:PATH"
+          if "%1"=="install" exit /b 1
+          exit /b 0
+          '@
+          $env:PORT = '3014'
+          $originalPath = $env:PATH
+          $env:PATH = "$root;$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $cmd = Start-Process cmd.exe -PassThru -NoNewWindow -WorkingDirectory (Split-Path $launcher) -ArgumentList '/d /c Debug.cmd --no-update'
+          $env:PATH = $originalPath
+          Test-DebugPage $cmd
+
+  release:
+    needs: [test, windows]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package
-      - name: Publish tested installer
+      - name: Publish tested installers
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          test -f "crazywords2go-${TAG#v}.tgz"
-          sha256sum *.tgz > SHA256SUMS
-          cp "crazywords2go-${TAG#v}.tgz" crazywords2go.tgz
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes *.tgz SHA256SUMS
+          target=(--verify-tag)
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            [[ "$MESSAGE" =~ ^Release\ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 0
+            TAG="${BASH_REMATCH[1]}"
+            target=(--target "$GITHUB_SHA")
+          fi
+          archive="crazywords2go-${TAG#v}.tgz"
+          test -f "$archive"
+          sha256sum "$archive" > SHA256SUMS
+          cp "$archive" crazywords2go.tgz
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${target[@]}" --generate-notes "$archive" crazywords2go.tgz CrazyWords2Go.zip SHA256SUMS

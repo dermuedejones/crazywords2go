@@ -1,3 +1,4 @@
+import { playReveal } from "./sound.js";
 import { getClip, mountVoice } from "./voice.js";
 
 const $ = (q) => document.querySelector(q),
@@ -8,6 +9,9 @@ const esc = (x) =>
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
 const icons = {
+  check: "M4 13l5 5L20 6",
+  play: "M7 4v16l13-8z",
+  pause: "M8 5v14M16 5v14",
   plus: "M12 5v14M5 12h14",
   arrow: "M4 12h16m-7-7 7 7-7 7",
   user: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
@@ -127,8 +131,10 @@ async function send(type, data = {}) {
       votes = s.players.map((_, i) => (i === s.me ? s.answer : null));
       scrollTo(0, 0);
     } else if (s.author !== state?.author) scrollTo(0, 0);
+    const previous = state;
+    playReveal(state, s);
     state = s;
-    render();
+    render(previous);
   } catch {
     notice("Verbindung unterbrochen. Versuche es erneut.");
   } finally {
@@ -158,7 +164,10 @@ function setupClips(s) {
       if (state !== s) return;
       if (!clip) throw new Error();
       if (playing) mountVoice("play", s.round + "-" + author, clip);
-      else $(`[data-clip="${author}"]`).src = clip;
+      else {
+        $(`[data-clip="${author}"]`).src = clip;
+        $(`[data-replay="${author}"]`).disabled = false;
+      }
     } catch {
       if (state !== s) return;
       clips.delete(author);
@@ -180,8 +189,120 @@ function waitingFor(s) {
   return `<div class="waiting" role="status"><small>${s.phase === "write" ? "Noch am Erfinden" : "Noch am Tippen"}</small>
     <div>${pending.map((name) => `<span>${name}</span>`).join("")}</div></div>`;
 }
-function render() {
-  document.body.className = "";
+function reveal(s, previous) {
+  const { players, author, solution, guesses } = s;
+  const creator = players[author],
+    others = players.filter((_, i) => i !== author),
+    solved = solution !== undefined,
+    hits = guesses.filter((g) => g.id === solution).length;
+  const changed = previous?.step !== s.step,
+    newWord = previous?.author !== author;
+  const upcoming = solved
+    ? s.count === players.length
+      ? "Punktestand"
+      : "Nächstes Wort"
+    : guesses.length === others.length
+      ? "Auflösung"
+      : "Nächster Tipp";
+
+  const rows = others
+    .map((player, index) => {
+      const guess = guesses[index],
+        correct = solved && guess.id === solution,
+        newest = !solved && index === guesses.length - 1;
+      const mark = !solved
+        ? ""
+        : correct
+          ? `<strong class="point">${icon("check")} +1</strong>`
+          : '<span class="miss">+0</span>';
+      return `<li class="guess ${correct ? "hit" : newest ? "newest" : ""} ${changed && (newest || correct) ? "pop" : ""}">
+      <span class="who" title="${esc(player.name)}">${player === players[s.me] ? "Du" : esc(player.name)}</span>
+      ${
+        guess
+          ? `<span class="number">${guess.id + 1}</span><span>${s.cards[guess.id]}</span>${mark}`
+          : '<span class="covered" aria-label="Tipp verdeckt">?</span>'
+      }
+    </li>`;
+    })
+    .join("");
+
+  return `<div class="word-card${newWord ? " pop" : ""}">
+    <div class="writer"><span>${esc(creator.name)}${author === s.me ? " (du)" : ""}</span>
+    ${solved ? `<strong class="point${changed ? " pop" : ""}">+${Math.min(hits, 5)} Pkt.${hits > 5 ? " (max.)" : ""}</strong>` : ""}</div>
+    ${
+      creator.word.length <= 8
+        ? `<svg class="sparks" viewBox="0 0 340 62" aria-hidden="true">
+      <path d="M25 14L29 27L40 30L29 34L25 48L21 34L10 30L21 27Z"/>
+      <path d="M313 6L297 30L308 30L303 53L327 24L315 24L324 6Z"/>
+      <path d="M41 14L45 8M9 49L5 53M294 46L288 50M332 33L337 34"/>
+    </svg>`
+        : ""
+    }
+    <h2 class="${creator.word.length > 9 ? "spaced" : ""}">${word(creator)}</h2>
+    ${
+      creator.hasClip
+        ? '<div id="voice"></div>'
+        : `<small>${solved ? "Aufgelöst!" : author === s.me && !s.auto ? "Lies dein Wort jetzt vor!" : "Jetzt wird aufgedeckt!"}</small>`
+    }
+  </div>
+  <div role="status" class="answer${solved ? " solved" : ""}${solved && changed ? " pop" : ""}">
+    <span class="number">${solved ? solution + 1 : "?"}</span>
+    <div>${solved ? `<small>Lösung</small>${s.cards[solution]}` : "Welche Aufgabe passt?"}</div>
+  </div>
+  <div class="transport">
+    <div class="timing">${icon("clock")}<span>${s.paused ? "Pausiert" : upcoming + ' in <span id="countdown"></span>'}</span></div>
+    ${s.me === 0 ? (s.paused ? btn("resume", icon("play") + "Fortsetzen", "") : btn("pause", icon("pause") + "Pause", "")) + btn("next", "Weiter" + icon("arrow"), "") : ""}
+  </div>
+  <h3 class="guess-meta">Tipps <span>${solved ? hits + " Treffer" : guesses.length + " von " + others.length}</span></h3>
+  <ul class="guesses">${rows}</ul>`;
+}
+
+function scoreboard(s) {
+  const final = s.phase === "end";
+  const sorted = s.players.slice().sort((a, b) => b.score - a.score);
+  const tie = sorted[0].score === sorted[1].score;
+  const rows = sorted
+    .map((p) => {
+      const rank = sorted.findIndex((other) => p.score === other.score) + 1,
+        index = s.players.indexOf(p);
+      return `<li class="standing${rank === 1 ? " leader" : ""}">
+      <b class="place">${rank}.</b>
+      <span class="score-name">${esc(p.name)}${index === s.me ? " (du)" : ""}<small>${word(p)}</small></span>
+      ${p.hasClip ? `<button class="replay" disabled data-replay="${index}" aria-label="Aussprache von ${esc(p.name)} anhören">${icon("play")}</button><audio data-clip="${index}" preload="metadata"></audio>` : ""}
+      <b class="total">${p.score}</b>
+    </li>`;
+    })
+    .join("");
+  return `<div class="verdict">
+    <svg viewBox="0 0 96 65" aria-hidden="true">
+      <path d="M25 14H12Q14 36 37 36M71 14H84Q82 36 59 36M42 37L41 49H32L30 56H66L64 49H55L54 37"/>
+      <path d="M24 7H72Q71 42 48 42T24 7Z"/>
+      <path fill="#fff9ee" d="M48 13L51 20L59 21L53 26L54 33L48 29L42 33L43 26L37 21L45 20Z"/>
+      <path d="M13 40L14 47M20 43L25 47M76 43L72 50M84 42L88 47"/>
+    </svg>
+    <h2>${final ? "Spielende!" : "Punktestand"}</h2>
+  </div>
+  <div class="guess-meta"><span>${tie ? "Geteilter erster Platz" : final ? "Endstand" : "Rangliste"}</span><span>Punkte gesamt</span></div>
+  <ol class="standings">${rows}</ol>`;
+}
+
+function replay(button) {
+  const clip = $(`[data-clip="${button.dataset.replay}"]`);
+  if (!clip.paused) return clip.pause();
+  for (const other of document.querySelectorAll("[data-clip]")) other.pause();
+  const label = button.getAttribute("aria-label");
+  clip.onplaying = () => {
+    button.setAttribute("aria-label", "Wiedergabe pausieren");
+    button.innerHTML = icon("pause");
+  };
+  clip.onpause = () => {
+    button.setAttribute("aria-label", label);
+    button.innerHTML = icon("play");
+  };
+  clip.play().catch(() => notice("Aufnahme konnte nicht abgespielt werden."));
+}
+
+function render(previous) {
   const s = state,
     { me, players: ps, phase, round } = s,
     n = ps.length;
@@ -235,39 +356,9 @@ function render() {
           .join("") + btn("vote", "Tipps abgeben");
     html += waiting;
   } else if (phase === "reveal") {
-    const p = ps[s.author],
-      done = s.solution !== undefined;
-    html = `<h3>${esc(p.name)} · Wort ${s.count} von ${n}</h3><h2 class="yellow">${word(p)}</h2>
-    ${p.hasClip ? '<div id="voice"></div>' : s.author === me && !s.auto ? "<p>Lies dein Wort jetzt vor!</p>" : ""}`;
-    html += s.guesses
-      .map(
-        (g) =>
-          `<p>${esc(g.name)} → ${s.cards[g.id]} ${g.id === s.solution ? "✓ +1" : ""}</p>`,
-      )
-      .join("");
-    if (done)
-      html += `<h3>Lösung · ${s.cards[s.solution]}</h3>${esc(p.name)} +${Math.min(5, s.guesses.filter((g) => g.id === s.solution).length)}`;
-    const upcoming = done
-      ? s.count === n
-        ? "Punktestand"
-        : "Nächstes Wort"
-      : s.guesses.length === n - 1
-        ? "Auflösung"
-        : "Nächster Tipp";
-    html += `<div class="timing">${icon("clock")} ${s.paused ? "Pausiert" : upcoming + ' in <span id="countdown"></span>'}</div>`;
-    if (host)
-      html += `<div class="tools">${s.paused ? btn("resume", "Fortsetzen", "") : btn("pause", "Pause", "")}${btn("next", "Weiter", "")}</div>`;
+    html = reveal(s, previous);
   } else {
-    const sorted = ps.slice().sort((a, b) => b.score - a.score);
-    html =
-      `<h2>${phase === "end" ? "Spielende!" : "Punktestand"}</h2>` +
-      sorted
-        .map(
-          (p) =>
-            `<div class="row">${esc(p.name)} ${p.score === sorted[0].score ? "★" : ""}<b>${p.score}</b></div>
-            ${p.hasClip ? `<label class="replay">${word(p)}<audio controls preload="metadata" data-clip="${ps.indexOf(p)}"></audio></label>` : ""}`,
-        )
-        .join("");
+    html = scoreboard(s);
     if (phase === "scores")
       html += s.auto ? "<p>Nächste Runde …</p>" : advance("Nächste Runde");
     else
@@ -275,8 +366,23 @@ function render() {
         ? btn("reset", "Neue Partie")
         : btn("exit", "Zur Startseite", "");
   }
-  main.innerHTML = `<section class="card game">${round ? `<small>${s.debug ? (s.auto ? "Schnelltest" : "Testspiel") : code} · Runde ${round}/6 · ${esc(ps[me].name)}</small>` : ""}${html}</section>
+  const results = ["reveal", "scores", "end"].includes(phase);
+  document.body.className = results ? "results-page" : "";
+  const room = s.debug ? (s.auto ? "Schnelltest" : "Testspiel") : code;
+  const meta = results
+    ? `<div class="round-meta"><span>${room}</span><span>Runde ${round}/6</span><span>${phase === "reveal" ? "Wort " + s.count + "/" + n : esc(ps[me].name)}</span></div>`
+    : round
+      ? `<small>${room} · Runde ${round}/6 · ${esc(ps[me].name)}</small>`
+      : "";
+  const focusAction =
+    document.activeElement?.closest(".transport button")?.dataset.action;
+  main.innerHTML = `<section class="card game ${results ? phase : ""}">${meta}${html}</section>
   ${round && host && phase !== "end" ? btn("reset", "Partie abbrechen", "link") : ""}`;
+  if (focusAction) {
+    const action =
+      focusAction === "next" ? "next" : s.paused ? "resume" : "pause";
+    $(`.transport [data-action="${action}"]`)?.focus({ preventScroll: true });
+  }
   setupClips(s);
   countdown();
 }
@@ -290,6 +396,7 @@ main.onchange = (e) => {
 main.onclick = async (e) => {
   const b = e.target.closest("button");
   if (!b || !state || busy || b.closest("#voice")) return;
+  if (b.hasAttribute("data-replay")) return replay(b);
   const a = b.dataset.action;
   if (state.debug && (a === "start" || a === "simulate"))
     return send("start", {

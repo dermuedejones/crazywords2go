@@ -1,32 +1,59 @@
 # Crazy Words 2 Go
 
-A German word-invention game for 3–8 people. Run one Node.js server and play from separate phones or laptops. No app or player accounts required.
+Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen spielen im Browser auf ihrem eigenen Gerät.
 
-## One-line install or upgrade
+## ZIP entpacken und starten
 
-Use Node.js 22 or newer and npm with a user-writable global prefix. The public release works without a GitHub account or GitHub CLI. Run this command once to install the game or migrate from v1.1.1 and earlier.
+[**CrazyWords2Go.zip herunterladen**](https://github.com/dermuedejones/crazywords2go/releases/latest/download/CrazyWords2Go.zip)
+
+Entpacke die ZIP vollständig in einen neuen, beschreibbaren Ordner. Öffne den Ordner mit `Start.ps1`, `start.sh` und `server.js`. Die ZIP enthält alle Spielabhängigkeiten. Du brauchst weder npm noch einen GitHub-Login. Das separate GitHub-Archiv „Source code (zip)“ enthält nur den Quellcode.
+
+Wer bisher den Ordner `package` aus einer alten Version verwendet hat, beendet den alten Server mit **Strg+C** und entpackt einmal die neue ZIP. Lass den alten Ordner unangetastet. Laufende Partien sind nur im Arbeitsspeicher gespeichert.
+
+### Windows (PowerShell)
+
+Doppelklick auf **Start.cmd** für das normale Spiel oder **Debug.cmd** für ein lokales Testspiel. In PowerShell geht es auch so
+
+```powershell
+.\Start.ps1
+```
+
+Wenn schon Node.js ab Version 22 installiert ist, kannst du auch direkt `node .\server.js` oder `node .\server.js --debug` ausführen. Falls Node fehlt, installiert das Startskript Node.js 24 über [fnm](https://github.com/Schniz/fnm). Falls auch fnm fehlt, installiere es einmal mit `winget install Schniz.fnm` und öffne PowerShell neu.
+
+### Linux (Bash)
+
+```bash
+bash ./start.sh
+```
+
+Auch hier nutzt das Skript vorhandenes Node.js ab Version 22 oder richtet Node.js 24 über fnm ein. Falls fnm fehlt, folge der [Installationsanleitung für fnm](https://github.com/Schniz/fnm#installation), öffne ein neues Terminal und starte das Skript erneut. Für einen Test mit Bots nutze `bash ./start.sh --debug`.
+
+### Updates
+
+Beim Start sucht die portable Version automatisch nach einer neuen stabilen GitHub-Version, auch im Debugmodus. Der Server prüft die SHA-256-Prüfsumme, Paketdaten und wichtige Dateien, bevor er den Ordner `app` ersetzt. Die bisherige Version bleibt unter `previous`. Lass diese beiden Ordner für das Spiel reserviert. Wenn beim Austausch der Strom ausfällt und `app` fehlt, stellt der Starter `previous` wieder her. Ohne Netzwerk oder bei fehlgeschlagener Prüfung startet die vorhandene Version. Zum Entpacken von Updates nutzt das Spiel `tar` (bei aktuellen Windows- und Linux-Systemen üblicherweise enthalten).
+
+| Option für das Startskript oder `node server.js` | Funktion |
+| --- | --- |
+| `--debug` | Lokales Spiel mit Bots auf 127.0.0.1 |
+| `--auto-update` | Zusätzlich stündlich nach Updates suchen, wenn kein Raum offen ist |
+| `--update` | Update prüfen und ggf. installieren, danach beenden |
+| `--no-update` | Einmalig ohne Updateprüfung starten |
+| `--help` oder `--version` | Hilfe oder Version anzeigen und beenden |
+
+Öffne nach dem Start [localhost:3000](http://localhost:3000) auf dem Server. Zum gemeinsamen Spielen öffne auf **allen** Geräten die Netzwerkadresse des Rechners, z. B. `http://192.168.1.23:3000`. Damit zeigt auch der QR-Code auf die richtige Adresse. Für andere Ports setze vor dem Start in PowerShell `$env:PORT = '3001'` oder unter Linux `PORT=3001 bash ./start.sh`.
+
+Das Lautsprechersymbol schaltet die Spieltöne auf deinem Gerät ein oder aus. Die Einstellung bleibt im Browser gespeichert. Sprachaufnahmen kannst du weiterhin unabhängig davon abspielen.
+
+## Optional global npm installation
+
+If you prefer an installed command, use Node.js 22+ and a writable global npm prefix.
 
 ```sh
 npm install -g --ignore-scripts --engine-strict https://github.com/dermuedejones/crazywords2go/releases/latest/download/crazywords2go.tgz
+crazywords2go
 ```
 
-For offline installation, download the **versioned** archive and `SHA256SUMS` from [Releases](https://github.com/dermuedejones/crazywords2go/releases/latest). Verify it with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS`. Run `npm install -g --offline --ignore-scripts ./crazywords2go-1.1.2.tgz` using the downloaded filename. The package bundles all runtime dependencies.
-
-## Run the server
-
-```sh
-crazywords2go --auto-update
-```
-
-To run without any GitHub checks, use `crazywords2go`. The default port is 3000. Set `PORT` to change it, for example `PORT=8080 crazywords2go`. If you already have a server running, finish any games and restart it after the first upgrade.
-
-| Command | Behavior |
-| --- | --- |
-| `crazywords2go --auto-update` | Checks at startup and hourly when there are no rooms. Installs a newer stable GitHub release, then reloads once all rooms and connections are gone. Failed checks leave the server running. |
-| `crazywords2go --update` | Checks once, installs a newer release if available and exits. Restart any running instance yourself. |
-| `crazywords2go --debug` | Starts a local-only server with a solo test option. |
-
-The updater uses public GitHub HTTPS downloads, `tar` and the same npm global prefix you used to install the game. It validates the release tag, SHA-256 checksum, package name, version and executable. Enable it only if you trust the repository's release publishers. Source checkouts use Git for updates.
+The global command checks for updates on startup and uses npm to update itself. Source checkouts use Git for updates. Enable automatic updates only if you trust the repository's release publishers.
 
 ## Play with friends
 
@@ -49,7 +76,7 @@ The server holds rooms and recordings in memory. Only players in that room can r
 
 ## Test a whole game on one computer
 
-Run `crazywords2go --debug` (from source, `npm start -- --debug`). Open [http://127.0.0.1:3000](http://127.0.0.1:3000), choose **Testspiel mit Bots** and select 2–7 bots.
+Run `node server.js --debug` from the extracted ZIP folder (from source, `npm start -- --debug`). Open [http://127.0.0.1:3000](http://127.0.0.1:3000), choose **Testspiel mit Bots** and select 2–7 bots.
 
 - **Schnelltest starten** simulates all players for six rounds. Two bots take about 40 seconds.
 - **Selbst mitspielen** lets you try tiles, voice recording, guessing, reveal controls and scoring against bots. Reveals run faster in test rooms.
@@ -58,6 +85,6 @@ Debug mode binds to the loopback interface. Keep it separate from a public rever
 
 ## Development and releases
 
-Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install. From a clean main branch, run `npm version patch` and `git push origin main --follow-tags` for the next patch release. A matching v-prefixed tag publishes the tested archive and SHA256SUMS to GitHub Releases.
+Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install. From a clean main branch, run `npm version patch` and `git push origin main --follow-tags` for the next patch release. Alternatively, push a commit whose entire message is `Release v1.2.0` (substitute the actual package version) to main. Either that commit or a matching v-prefixed tag publishes the portable ZIP, npm archives and SHA256SUMS for the versioned tgz after the Linux and Windows tests pass.
 
 This unofficial adaptation follows the 2020 Krazy Wordz rules by Dirk Baumann, Thomas Odenhoven and Matthias Schmitt. It uses 72 original family-friendly prompts and an approximate letter distribution with 27 vowels and 53 consonants. Players judge creativity and forbidden words themselves.

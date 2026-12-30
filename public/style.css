@@ -382,8 +382,7 @@ select {
   color: #564974;
 }
 .waiting div,
-.timing,
-.replay {
+.timing {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -398,22 +397,472 @@ select {
   background: #e9dfff;
   border-radius: 20px;
 }
-.timing {
-  background: #eee5ff;
-  border-radius: 12px;
-  margin-top: 20px;
-  padding: 10px;
-}
-.replay {
-  margin-top: 8px;
-  font-size: 15px;
-}
-.replay audio {
-  width: 100%;
-  min-width: 0;
-  height: 40px;
-}
 #test {
   margin-top: 24px;
   background: var(--yellow);
+}
+/* Reveal and score cards */
+.results-page main {
+  width: min(500px, 94%);
+  margin-top: 0;
+}
+.results-page .game {
+  --mint: #b6f4ce;
+  --quiet: #594e70;
+  --gap: 10px;
+  padding: 14px 16px 21px;
+}
+.round-meta,
+.guess-meta,
+.writer,
+.answer,
+.transport,
+.verdict,
+.standing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.round-meta,
+.guess-meta {
+  justify-content: space-between;
+  margin: 0 2px var(--gap);
+  font-size: 14px;
+  color: var(--quiet);
+}
+.round-meta span {
+  flex: 1;
+}
+.round-meta span:first-child {
+  text-align: left;
+}
+.round-meta span:last-child,
+.who {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.round-meta span:last-child {
+  text-align: right;
+}
+.word-card {
+  position: relative;
+  background: var(--yellow);
+  border: var(--line);
+  box-shadow: 0 3px var(--ink);
+  padding: 9px 5px;
+  border-radius: 17px;
+  container-type: inline-size;
+}
+.writer {
+  height: 26px;
+  justify-content: center;
+  font-size: 16px;
+}
+.writer span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.word-card .sparks {
+  position: absolute;
+  left: 1%;
+  width: 98%;
+  height: 42%;
+  top: 25%;
+  fill: #ff85bb;
+  stroke-width: 3;
+  pointer-events: none;
+}
+.word-card h2 {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  height: 56px;
+  font: min(11.5cqw, 52px) / 1 Lilita;
+  transform: rotate(-2deg);
+  text-shadow: 0 3px #fffceb;
+}
+.word-card h2.spaced {
+  font-size: 8.7cqw;
+}
+.word-card small,
+.word-card #voice {
+  min-height: 38px;
+  display: grid;
+  place-items: center;
+}
+.word-card #voice:not(:empty) {
+  margin: 0;
+}
+.word-card #voice .listen {
+  background: white;
+  padding: 5px 12px;
+  font-size: 14px;
+  flex: 0 1 auto;
+  border-radius: 22px;
+}
+.word-card #voice .listen::before {
+  content: "";
+  width: 14px;
+  height: 16px;
+  background: currentColor;
+  clip-path: polygon(
+    0 40%,
+    14% 40%,
+    14% 60%,
+    0 60%,
+    0 40%,
+    30% 40%,
+    30% 20%,
+    44% 20%,
+    44% 80%,
+    30% 80%,
+    30% 40%,
+    60% 40%,
+    60% 0,
+    74% 0,
+    74% 100%,
+    60% 100%,
+    60% 40%,
+    86% 40%,
+    86% 25%,
+    100% 25%,
+    100% 75%,
+    86% 75%,
+    86% 40%
+  );
+}
+.answer {
+  min-height: 76px;
+  margin: calc(var(--gap) + 4px) 0 var(--gap);
+  border: 2px dashed #aa94cd;
+  border-radius: 14px;
+  background: #f3ecff;
+  padding: 6px 11px;
+  text-align: left;
+  line-height: 1.15;
+  gap: 12px;
+  font-size: 16px;
+}
+.answer.solved {
+  background: var(--mint);
+  border: 2px solid;
+}
+.answer small {
+  display: block;
+  color: #216443;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+.number {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  aspect-ratio: 1;
+  background: #e9ddff;
+  border-radius: 7px;
+  font: 17px Lilita;
+}
+.answer .number {
+  width: 36px;
+  flex: none;
+  border-radius: 10px;
+  border: 2px solid;
+  box-shadow: 0 2px;
+  font-size: 24px;
+  transform: rotate(-6deg);
+  background: white;
+}
+.transport {
+  margin: 3px auto 16px;
+  justify-content: center;
+}
+.timing {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--quiet);
+}
+.timing svg:not(.art) {
+  width: 18px;
+  flex: none;
+}
+#countdown {
+  white-space: nowrap;
+}
+.transport button {
+  width: 29%;
+  border-width: 2px;
+  padding: 6px;
+  font-size: 14px;
+  height: 42px;
+  box-shadow: 0 3px var(--ink);
+  gap: 5px;
+  border-radius: 13px;
+}
+.transport button[data-action="next"] {
+  background: var(--purple);
+  border-color: var(--ink);
+  color: white;
+}
+.transport svg:not(.art),
+.replay svg:not(.art) {
+  width: 18px;
+  stroke-width: 3;
+}
+.guesses,
+.standings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 5px;
+}
+.guess {
+  display: grid;
+  align-items: center;
+  text-align: left;
+  border-radius: 10px;
+  background: #f0ece9;
+  min-height: 44px;
+  grid-template-columns: 24% auto 1fr auto;
+  gap: 8px;
+  padding: 3px 8px;
+  line-height: 1.2;
+  font-size: 15px;
+}
+.guess-meta {
+  margin-bottom: 6px;
+}
+.who {
+  color: var(--quiet);
+}
+.covered {
+  grid-column: 2/-1;
+  background: repeating-linear-gradient(
+    -45deg,
+    #ebe2ff,
+    #ebe2ff 6px,
+    #e6dbfd 6px,
+    #e6dbfd 12px
+  );
+  border-radius: 7px;
+  text-align: center;
+  font: 21px/1.5 Lilita;
+  color: #8269b5;
+}
+.newest {
+  background: #e8dcff;
+}
+.newest .number,
+.hit .number {
+  background: white;
+}
+.hit {
+  background: var(--mint);
+}
+.point,
+.miss {
+  white-space: nowrap;
+  font-size: 14px;
+}
+.point {
+  display: flex;
+  align-items: center;
+  padding: 3px 6px;
+  background: #13583b;
+  color: white;
+  gap: 4px;
+  border-radius: 8px;
+}
+.point svg:not(.art) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 3;
+}
+.miss {
+  color: #6b6271;
+  padding-right: 4px;
+}
+.verdict {
+  justify-content: center;
+  margin: 6px 0 12px;
+}
+.verdict svg:not(.art) {
+  fill: var(--yellow);
+  stroke-width: 3.5;
+  width: 76px;
+  height: auto;
+  transform: rotate(-9deg);
+}
+.verdict h2 {
+  margin: 0;
+  font-size: clamp(28px, 8vw, 40px);
+}
+.standing {
+  padding: 7px 10px;
+  min-height: 53px;
+  text-align: left;
+  border-radius: 14px;
+  background: #f0ebff;
+}
+.leader {
+  background: var(--yellow);
+  border: 2px solid;
+  box-shadow: 0 2px var(--ink);
+  margin-bottom: 3px;
+  padding: 5px 8px;
+}
+.place,
+.total {
+  min-width: 32px;
+  text-align: center;
+  font: 21px Lilita;
+}
+.place {
+  border-radius: 9px;
+  background: white;
+  padding: 3px;
+}
+.leader .place {
+  transform: rotate(-6deg);
+  background: var(--ink);
+  color: white;
+}
+.total {
+  font-size: 25px;
+}
+.score-name {
+  line-height: 1.12;
+  flex: 1;
+}
+.score-name small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--quiet);
+}
+.replay {
+  width: 38px;
+  height: 36px;
+  border: 2px solid;
+  padding: 2px;
+  border-radius: 50%;
+  box-shadow: 0 2px;
+}
+@media (max-width: 415px) {
+  .results-page .game {
+    padding-inline: 10px;
+  }
+  .transport {
+    gap: 6px;
+  }
+  .transport button {
+    gap: 3px;
+    padding: 3px;
+    font-size: 13px;
+  }
+  .timing {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .guess {
+    font-size: 14px;
+    gap: 5px;
+    padding-inline: 5px;
+  }
+  .guess .number {
+    width: 21px;
+    font-size: 15px;
+  }
+  .guess .point {
+    padding: 3px;
+    gap: 2px;
+  }
+  .guess .point svg:not(.art) {
+    width: 12px;
+  }
+}
+@media (max-width: 375px) {
+  .transport svg:not(.art) {
+    display: none;
+  }
+  .answer {
+    font-size: 15px;
+  }
+  .round-meta {
+    font-size: 13px;
+  }
+}
+@media (max-height: 785px) {
+  .results-page header {
+    padding-block: 10px;
+  }
+  .results-page .game {
+    padding-block: 9px 14px;
+    --gap: 7px;
+  }
+  .word-card {
+    padding-block: 5px;
+  }
+  .word-card h2 {
+    height: 45px;
+    font-size: min(11cqw, 41px);
+  }
+  .word-card small,
+  .word-card #voice {
+    min-height: 33px;
+  }
+  .guess {
+    min-height: 37px;
+    font-size: 14px;
+  }
+  .guesses {
+    gap: 3px;
+  }
+  .answer {
+    min-height: 69px;
+    padding-block: 4px;
+  }
+  .transport {
+    margin-bottom: 11px;
+  }
+  .standing {
+    min-height: 48px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pop,
+  .verdict {
+    animation: pop 0.25s ease-out;
+  }
+  .standing {
+    animation: rise 0.3s ease-out both;
+  }
+  .standing:nth-child(n + 2) {
+    animation-delay: 0.06s;
+  }
+  .standing:nth-child(n + 4) {
+    animation-delay: 0.12s;
+  }
+  .standing:nth-child(n + 6) {
+    animation-delay: 0.18s;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.5;
+  }
+  65% {
+    transform: scale(1.025);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
 }

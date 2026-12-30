@@ -26,6 +26,13 @@ for (const [url, file, mime] of [
   ["/", "public/index.html", "text/html"],
   ["/style.css", "public/style.css", "text/css"],
   ["/app.js", "public/app.js", "text/javascript"],
+  ["/sound.css", "public/sound.css", "text/css"],
+  ["/sound.js", "public/sound.js", "text/javascript"],
+  ...["pop", "spark", "win"].map((key) => [
+    `/fx/${key}.wav`,
+    `public/fx/${key}.wav`,
+    "audio/wav",
+  ]),
   ["/voice.js", "public/voice.js", "text/javascript"],
   ["/voice.css", "public/voice.css", "text/css"],
   ["/logo.svg", "public/logo.svg", "image/svg+xml"],

@@ -1,0 +1,35 @@
+#effects {
+  width: 43px;
+  height: 43px;
+  padding: 6px;
+  margin-left: auto;
+  margin-right: 12px;
+  border-radius: 50%;
+  box-shadow: 0 3px var(--ink);
+  background: #fffcf6;
+}
+#effects[aria-pressed="true"] .off,
+#effects[aria-pressed="false"] .on {
+  display: none;
+}
+#effects[aria-pressed="false"] {
+  background: #e7dcff;
+}
+@media (max-width: 550px) {
+  #effects {
+    width: 36px;
+    height: 36px;
+    margin-right: 8px;
+    border-width: 2px;
+  }
+}
+@media (max-width: 439px) {
+  #help {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  #help span {
+    display: none;
+  }
+}
