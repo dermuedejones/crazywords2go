@@ -1,27 +1,58 @@
 # Crazy Words 2 Go
 
-German browser party game for 3–8 people. One machine runs the server. Everyone plays in a browser. This unofficial adaptation follows the uploaded 2020 Krazy Wordz rules by Dirk Baumann, Thomas Odenhoven and Matthias Schmitt. It uses 72 original family-friendly prompts and an approximate letter distribution with 27 vowels and 53 consonants. Players judge creativity and forbidden words themselves.
+A German word-invention game for 3–8 people. Run one Node.js server and play from separate phones or laptops. No app or player accounts required.
 
-## Install from GitHub Releases
+## One-line install or upgrade
 
-Install Node.js 22 or newer and sign into GitHub CLI with access to this private repository. For version 1.0.0 run
+Use Node.js 22 or newer, npm with a user-writable global prefix, and GitHub CLI (`gh`). This repository is private. Run `gh auth login` once with an account that can read its releases. The server account needs the same access for updates. Keep GitHub credentials on the server.
+
+On Linux or macOS with `shasum`, paste this line to download the latest release, verify its checksum and install it. This also upgrades v1.0.0, which predates the built-in updater.
 
 ```sh
-gh release download v1.0.0 --repo dermuedejones/crazywords2go --pattern '*.tgz'
-npm install -g ./crazywords2go-1.0.0.tgz
-crazywords2go
+(d=$(mktemp -d) && cd "$d" && gh release download -R github.com/dermuedejones/crazywords2go -p 'crazywords2go-*.tgz' -p SHA256SUMS && shasum -a 256 -c SHA256SUMS && npm install -g --offline --ignore-scripts --engine-strict ./crazywords2go-*.tgz)
 ```
 
-Alternatively download the .tgz from [Releases](https://github.com/dermuedejones/crazywords2go/releases) and run the last two commands from the download directory. The archive bundles its runtime dependencies. Set PORT to change the default port of 3000.
+If only `sha256sum` is available, replace `shasum -a 256` with `sha256sum`. You can also download the archive from [Releases](https://github.com/dermuedejones/crazywords2go/releases/latest) and run `npm install -g --offline --ignore-scripts ./crazywords2go-1.1.0.tgz` using the downloaded filename. The package bundles all runtime dependencies.
 
-## Play
+## Run the server
 
-On the same Wi-Fi, open the server computer's LAN address, for example `http://192.168.1.23:3000`. Use that address on the host device too so the invite link and QR code work for everyone. Localhost works only on the server computer. Allow incoming connections on the selected port from your trusted network.
+```sh
+crazywords2go --auto-update
+```
 
-Choose **Raum erstellen** and share the QR code, URL or five-letter code. The first player controls the game and reveals. Use **Spielregeln** for the German instructions. Keep each tab open. Refreshing the same tab reconnects. If someone loses their session during play, the host can cancel the game and the group can create a fresh room.
+To run without any GitHub checks, use `crazywords2go`. The default port is 3000. Set `PORT` to change it, for example `PORT=8080 crazywords2go`. If you already have a server running, finish any games and restart it after the first upgrade.
 
-Rooms are held in memory and disappear after two hours without requests or when the process stops. Use one server process. For remote play put it behind an HTTPS reverse proxy with access controls for your group. This app is designed for trusted groups and has no account system. GitHub Pages cannot run the server.
+| Command | Behavior |
+| --- | --- |
+| `crazywords2go --auto-update` | Checks at startup and hourly when there are no rooms. Installs a newer stable GitHub release, then reloads once all rooms and connections are gone. Failed checks leave the server running. |
+| `crazywords2go --update` | Checks once, installs a newer release if available and exits. Restart any running instance yourself. |
+| `crazywords2go --debug` | Starts a local-only server with a solo test option. |
+
+The updater uses `gh`, `tar` and the same npm global prefix you used to install the game. It validates the release tag, SHA-256 checksum, package name, version and executable. Enable it only if you trust the repository's release publishers. Source checkouts use Git for updates.
+
+## Play with friends
+
+1. Open the **server's network address** on every device, including the host. For example, use `http://192.168.1.23:3000` on a trusted Wi-Fi network. Allow incoming connections on that port. A localhost link only works on the server computer.
+2. Enter a name, choose **Raum erstellen** and share the QR code, invitation link or five-letter code. The first player hosts the game. Keep your browser tab open. Refreshing it restores the session.
+3. Pick letters for your secret prompt. Optionally select **Aussprache aufnehmen** to record up to five seconds out of earshot. Preview or delete the clip before submitting. **Noch am Erfinden** and **Noch am Tippen** list the players who still need to submit.
+4. After everyone votes, the server shows each word for seven seconds, then reveals guesses every 2.5 seconds and shows the solution for five seconds. The host can pause, resume or step forward. Tap **Aussprache anhören** during the reveal or replay clips on the scoreboard. The host starts the next round from there.
+5. The highest score after six rounds wins. Ties are shared. Open **Spielregeln** for the full German instructions.
+
+**Recording requires HTTPS or localhost and microphone permission.** Plain HTTP on a LAN IP works for the rest of the game. For phones with recording or remote play, put a single server process behind a trusted HTTPS reverse proxy with access controls for your group. Allow JSON requests of at least 216 KB. GitHub Pages cannot host the game server.
+
+The server holds rooms and recordings in memory. Only players in that room can retrieve a clip during its word reveal or on that round's scoreboard. Starting another round, resetting the game or expiring the room clears its clips. Rooms expire after two hours without authenticated requests. Open tabs keep polling. Restarting clears all rooms. If someone loses their session, the host can cancel the game and start a fresh room.
+
+## Test a whole game on one computer
+
+Run `crazywords2go --debug` (from source, `npm start -- --debug`). Open [http://127.0.0.1:3000](http://127.0.0.1:3000), choose **Testspiel mit Bots** and select 2–7 bots.
+
+- **Schnelltest starten** simulates all players for six rounds. Two bots take about 40 seconds.
+- **Selbst mitspielen** lets you try tiles, voice recording, guessing, reveal controls and scoring against bots. Reveals run faster in test rooms.
+
+Debug mode binds to the loopback interface. Keep it separate from a public reverse proxy. For real-player testing, open a normal room in separate browser profiles.
 
 ## Development and releases
 
-Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install. To release a new version, update the version in package.json and package-lock.json with `npm version patch` from a clean main branch, then run `git push origin main --follow-tags`. A matching v-prefixed tag publishes the tested npm archive and SHA256SUMS to GitHub Releases.
+Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install. From a clean main branch, run `npm version patch` and `git push origin main --follow-tags` for the next patch release. A matching v-prefixed tag publishes the tested archive and SHA256SUMS to GitHub Releases.
+
+This unofficial adaptation follows the 2020 Krazy Wordz rules by Dirk Baumann, Thomas Odenhoven and Matthias Schmitt. It uses 72 original family-friendly prompts and an approximate letter distribution with 27 vowels and 53 consonants. Players judge creativity and forbidden words themselves.

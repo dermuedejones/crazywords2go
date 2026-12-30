@@ -1,3 +1,5 @@
+import { getClip, mountVoice } from "./voice.js";
+
 const $ = (q) => document.querySelector(q),
   main = $("main");
 const esc = (x) =>
@@ -25,7 +27,9 @@ let polling = false,
   draft = [],
   votes = [],
   timer,
-  seq = 0;
+  seq = 0,
+  deadline;
+const debugEnabled = document.documentElement.hasAttribute("data-debug");
 function notice(msg) {
   $("#toast").textContent = msg;
   clearTimeout(timer);
@@ -49,7 +53,15 @@ function home() {
   <div class="divider">oder</div>
   <button type="button" id="toggle">${icon(joining ? "plus" : "login")}${joining ? "Raum erstellen" : "Raum beitreten"}</button>
   </form>
-  <footer>${icon("group")} 3–8 Spieler <small>•</small> ${icon("clock")} 6 Runden</footer>`;
+  <footer>${icon("group")} 3–8 Spieler <small>•</small> ${icon("clock")} 6 Runden</footer>
+  ${debugEnabled ? '<button id="test">Testspiel mit Bots</button>' : ""}`;
+  if (debugEnabled)
+    $("#test").onclick = () => {
+      send("create", {
+        debug: true,
+        name: $("#name").value.trim() || "Tester",
+      });
+    };
   $("#toggle").onclick = () => {
     sessionStorage.nick = $("#name").value;
     joining = !joining;
@@ -67,6 +79,16 @@ function exit() {
   sessionStorage.removeItem(code);
   location.replace("/");
 }
+async function request(data) {
+  const res = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, token, ...data }),
+    signal: AbortSignal.timeout(data.clip ? 15000 : 6000),
+  });
+  return res.json();
+}
+
 async function send(type, data = {}) {
   if (busy || (polling && type === "poll")) return;
   const poll = type === "poll",
@@ -74,24 +96,16 @@ async function send(type, data = {}) {
   if (!poll) busy = true;
   else polling = true;
   try {
-    const res = await fetch("/api", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type,
-        code,
-        token,
-        round: state?.round,
-        phase: state?.phase,
-        step: state?.step,
-        ...data,
-      }),
-      signal: AbortSignal.timeout(6000),
+    const s = await request({
+      type,
+      round: state?.round,
+      phase: state?.phase,
+      step: state?.step,
+      ...data,
     });
-    const s = await res.json();
     if (id !== seq) return;
     if (s.error) {
-      if (poll && res.status === 400) return exit();
+      if (poll) return exit();
       return notice(s.error);
     }
     if (type === "leave") return exit();
@@ -102,12 +116,17 @@ async function send(type, data = {}) {
       history.replaceState(null, "", "/?room=" + code);
       delete s.token;
     }
+    if (s.nextAt) {
+      deadline = performance.now() + s.nextAt - s.serverNow;
+      delete s.serverNow;
+    }
     if (JSON.stringify(s) === JSON.stringify(state)) return;
     if (s.phase !== state?.phase || s.round !== state?.round) {
+      if (s.round !== state?.round) clips.clear();
       draft = [];
       votes = s.players.map((_, i) => (i === s.me ? s.answer : null));
       scrollTo(0, 0);
-    }
+    } else if (s.author !== state?.author) scrollTo(0, 0);
     state = s;
     render();
   } catch {
@@ -120,6 +139,47 @@ async function send(type, data = {}) {
 const btn = (action, label, cls = "primary") =>
   `<button class="${cls}" data-action="${action}">${label}</button>`;
 const word = (p) => esc(p.word || "∅");
+const clips = new Map();
+function setupClips(s) {
+  const recording = s.phase === "write" && s.word === undefined && !s.auto;
+  const playing = s.phase === "reveal" && s.players[s.author].hasClip;
+  if (recording) mountVoice("record", s.round);
+  else if (playing) mountVoice("play", s.round + "-" + s.author);
+  else mountVoice();
+
+  // Avoid transferring audio with every poll. Reuse it for the scoreboard.
+  s.players.forEach(async (p, author) => {
+    if (!p.hasClip) return;
+    if (!clips.has(author)) {
+      clips.set(author, request({ type: "playback", round: s.round, author }));
+    }
+    try {
+      const { clip } = await clips.get(author);
+      if (state !== s) return;
+      if (!clip) throw new Error();
+      if (playing) mountVoice("play", s.round + "-" + author, clip);
+      else $(`[data-clip="${author}"]`).src = clip;
+    } catch {
+      if (state !== s) return;
+      clips.delete(author);
+      notice("Aufnahme konnte nicht geladen werden.");
+    }
+  });
+}
+function countdown() {
+  const el = $("#countdown");
+  if (el)
+    el.textContent =
+      Math.max(0, Math.ceil((deadline - performance.now()) / 1000)) + " s";
+}
+setInterval(countdown, 200);
+function waitingFor(s) {
+  const pending = s.players.flatMap((p, i) =>
+    p.ready ? [] : [i === s.me ? "Du" : esc(p.name)],
+  );
+  return `<div class="waiting" role="status"><small>${s.phase === "write" ? "Noch am Erfinden" : "Noch am Tippen"}</small>
+    <div>${pending.map((name) => `<span>${name}</span>`).join("")}</div></div>`;
+}
 function render() {
   document.body.className = "";
   const s = state,
@@ -127,18 +187,26 @@ function render() {
     n = ps.length;
   const host = me === 0,
     link = location.origin + "/?room=" + code;
-  const waiting = `<p>Fertig · ${ps.filter((p) => p.ready).length} / ${n}</p>`;
+  const waiting = waitingFor(s);
   const advance = (label) =>
     host
       ? btn("next", label + icon("arrow"))
       : "<p>Warte auf die Spielleitung …</p>";
   let html = "";
-  if (phase === "lobby") {
+  if (phase === "lobby" && s.debug) {
+    html = `<h2>Testspiel</h2><p>Spiele allein mit Bots oder lass alle sechs Runden automatisch ablaufen.</p>
+    <label class="row">Testspieler<select id="bots">${[2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}">${n} Bots</option>`).join("")}</select></label>
+    ${btn("simulate", "Schnelltest starten")}
+    <div class="divider">oder</div>
+    ${btn("start", "Selbst mitspielen", "")}${btn("leave", "Zur Startseite", "link")}`;
+  } else if (phase === "lobby") {
     html = `<h2>Raum ${code}</h2><img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
     ${btn("copy", "Einladungslink kopieren", "")}<h3>Mitspieler · ${n}/8</h3>
     ${ps.map((p, i) => `<div class="row">${esc(p.name)}${i === me ? " (du)" : ""}<span>${i === 0 ? "Spielleitung" : ""}</span></div>`).join("")}
     ${host ? btn("start", "Spiel starten") : "<p>Warte auf die Spielleitung …</p>"}
     ${n < 3 ? "<p>Mindestens 3 Personen zum Starten</p>" : ""}${btn("leave", "Raum verlassen", "link")}`;
+  } else if (s.auto && ["write", "vote"].includes(phase)) {
+    html = `<h2>${phase === "write" ? "Wörter erfinden" : "Tipps abgeben"}</h2>${waiting}`;
   } else if (phase === "write") {
     html = `<h3>Deine geheime Aufgabe</h3><h2>${s.prompt}</h2>`;
     if (s.word !== undefined)
@@ -146,7 +214,7 @@ function render() {
     else
       html += `<div class="draft">${draft.map((i) => (i === -1 ? " " : s.tiles[i])).join("") || "…"}</div>
     <div class="tiles">${s.tiles.map((c, i) => `<button data-tile="${i}" ${draft.includes(i) ? "disabled" : ""}>${c}</button>`).join("")}</div>
-    <div class="tools">${btn("space", "Lücke", "")}${btn("back", "⌫ Löschen", "")}</div>${btn("word", "Wort abgeben")}${waiting}`;
+    <div class="tools">${btn("space", "Lücke", "")}${btn("back", "⌫ Löschen", "")}</div><div id="voice"></div>${btn("word", "Wort abgeben")}${waiting}`;
   } else if (phase === "vote") {
     html =
       "<h2>Was passt wozu?</h2>" +
@@ -169,7 +237,8 @@ function render() {
   } else if (phase === "reveal") {
     const p = ps[s.author],
       done = s.solution !== undefined;
-    html = `<h3>${esc(p.name)} liest vor · ${s.count}/${n}</h3><h2 class="yellow">${word(p)}</h2>`;
+    html = `<h3>${esc(p.name)} · Wort ${s.count} von ${n}</h3><h2 class="yellow">${word(p)}</h2>
+    ${p.hasClip ? '<div id="voice"></div>' : s.author === me && !s.auto ? "<p>Lies dein Wort jetzt vor!</p>" : ""}`;
     html += s.guesses
       .map(
         (g) =>
@@ -178,15 +247,16 @@ function render() {
       .join("");
     if (done)
       html += `<h3>Lösung · ${s.cards[s.solution]}</h3>${esc(p.name)} +${Math.min(5, s.guesses.filter((g) => g.id === s.solution).length)}`;
-    html += advance(
-      done
-        ? s.count === n
-          ? "Punktestand"
-          : "Nächstes Wort"
-        : s.guesses.length === n - 1
-          ? "Auflösen"
-          : "Tipp aufdecken",
-    );
+    const upcoming = done
+      ? s.count === n
+        ? "Punktestand"
+        : "Nächstes Wort"
+      : s.guesses.length === n - 1
+        ? "Auflösung"
+        : "Nächster Tipp";
+    html += `<div class="timing">${icon("clock")} ${s.paused ? "Pausiert" : upcoming + ' in <span id="countdown"></span>'}</div>`;
+    if (host)
+      html += `<div class="tools">${s.paused ? btn("resume", "Fortsetzen", "") : btn("pause", "Pause", "")}${btn("next", "Weiter", "")}</div>`;
   } else {
     const sorted = ps.slice().sort((a, b) => b.score - a.score);
     html =
@@ -194,20 +264,24 @@ function render() {
       sorted
         .map(
           (p) =>
-            `<div class="row">${esc(p.name)} ${p.score === sorted[0].score ? "★" : ""}<b>${p.score}</b></div>`,
+            `<div class="row">${esc(p.name)} ${p.score === sorted[0].score ? "★" : ""}<b>${p.score}</b></div>
+            ${p.hasClip ? `<label class="replay">${word(p)}<audio controls preload="metadata" data-clip="${ps.indexOf(p)}"></audio></label>` : ""}`,
         )
         .join("");
-    if (phase === "scores") html += advance("Nächste Runde");
+    if (phase === "scores")
+      html += s.auto ? "<p>Nächste Runde …</p>" : advance("Nächste Runde");
     else
       html += host
         ? btn("reset", "Neue Partie")
         : btn("exit", "Zur Startseite", "");
   }
-  main.innerHTML = `<section class="card game">${round ? `<small>${code} · Runde ${round}/6 · ${esc(ps[me].name)}</small>` : ""}${html}</section>
+  main.innerHTML = `<section class="card game">${round ? `<small>${s.debug ? (s.auto ? "Schnelltest" : "Testspiel") : code} · Runde ${round}/6 · ${esc(ps[me].name)}</small>` : ""}${html}</section>
   ${round && host && phase !== "end" ? btn("reset", "Partie abbrechen", "link") : ""}`;
+  setupClips(s);
+  countdown();
 }
 main.onchange = (e) => {
-  if (e.target.matches("select")) {
+  if (e.target.matches("select[data-i]")) {
     votes[e.target.dataset.i] =
       e.target.value === "" ? null : Number(e.target.value);
     render();
@@ -215,8 +289,13 @@ main.onchange = (e) => {
 };
 main.onclick = async (e) => {
   const b = e.target.closest("button");
-  if (!b || !state) return;
+  if (!b || !state || busy || b.closest("#voice")) return;
   const a = b.dataset.action;
+  if (state.debug && (a === "start" || a === "simulate"))
+    return send("start", {
+      bots: Number($("#bots").value),
+      auto: a === "simulate",
+    });
   if (b.dataset.tile !== undefined) draft.push(Number(b.dataset.tile));
   else if (a === "space") {
     if (draft.length && draft.at(-1) !== -1) draft.push(-1);
@@ -226,7 +305,8 @@ main.onclick = async (e) => {
       .map((i) => state.tiles[i] || " ")
       .join("")
       .trim();
-    if (word || confirm("Ohne Buchstaben abgeben?")) send(a, { word });
+    if (word || confirm("Ohne Buchstaben abgeben?"))
+      send(a, { word, clip: getClip() });
     return;
   } else if (a === "vote") {
     if (votes.includes(null)) return notice("Bitte alle Tipps setzen.");
@@ -251,6 +331,11 @@ main.onclick = async (e) => {
 };
 if (token) send("poll");
 else home();
-setInterval(() => {
+function pollRoom() {
   if (token) send("poll");
-}, 1200);
+  setTimeout(
+    pollRoom,
+    state?.debug ? 160 : state?.phase === "reveal" ? 450 : 1200,
+  );
+}
+pollRoom();

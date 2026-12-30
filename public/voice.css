@@ -1,0 +1,42 @@
+#voice:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+#voice button {
+  flex: 1 1 auto;
+  width: auto;
+  padding: 9px;
+  font-size: 15px;
+  border-width: 2px;
+  box-shadow: 0 2px var(--ink);
+}
+#voice small {
+  width: 100%;
+  color: #564974;
+}
+#voice .mic,
+#voice .listen {
+  background: #eee5ff;
+}
+#voice .mic::before,
+#voice .recording::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #bb1853;
+}
+#voice .recording {
+  background: #ffbdd6;
+}
+#voice .recording::before {
+  border-radius: 2px;
+}
+[data-action="word"]:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

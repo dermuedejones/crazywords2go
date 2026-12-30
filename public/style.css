@@ -373,3 +373,47 @@ select {
     font-size: 15px;
   }
 }
+.waiting {
+  padding-top: 16px;
+  margin-top: 24px;
+  border-top: 2px solid #e3dcf0;
+}
+.waiting small {
+  color: #564974;
+}
+.waiting div,
+.timing,
+.replay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.waiting div {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.waiting span {
+  padding: 4px 12px;
+  background: #e9dfff;
+  border-radius: 20px;
+}
+.timing {
+  background: #eee5ff;
+  border-radius: 12px;
+  margin-top: 20px;
+  padding: 10px;
+}
+.replay {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.replay audio {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+}
+#test {
+  margin-top: 24px;
+  background: var(--yellow);
+}
