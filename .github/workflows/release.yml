@@ -1,0 +1,49 @@
+name: Test and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: |
+          npm pack --silent
+          npm install --prefix /tmp/game --offline --no-audit --ignore-scripts ./*.tgz
+          /tmp/game/node_modules/.bin/crazywords2go &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://localhost:3000/ | grep 'Crazy Words'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: '*.tgz'
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - name: Publish tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          test -f "crazywords2go-${TAG#v}.tgz"
+          sha256sum *.tgz > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes *.tgz SHA256SUMS

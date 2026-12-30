@@ -1,0 +1,32 @@
+{
+  "name": "crazywords2go",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "files": [
+    "public",
+    "server.js",
+    "game.js",
+    "prompts.txt"
+  ],
+  "bin": {
+    "crazywords2go": "server.js"
+  },
+  "dependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "qrcode-svg": "^1.1.0"
+  },
+  "bundleDependencies": [
+    "qrcode-svg",
+    "@fontsource/nunito",
+    "@fontsource/lilita-one"
+  ]
+}
