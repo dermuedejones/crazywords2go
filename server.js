@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { networkInterfaces } from "node:os";
 import { createServer } from "node:http";
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -9,7 +10,21 @@ import { handleUpdates, watchUpdates } from "./updater.js";
 
 await handleUpdates();
 const debug = process.argv.includes("--debug");
-const host = debug ? "127.0.0.1" : "0.0.0.0";
+const localOnly = process.argv.includes("--local");
+const host = localOnly ? "127.0.0.1" : "0.0.0.0";
+function networkAddresses() {
+  if (localOnly) return [];
+  try {
+    return Object.values(networkInterfaces())
+      .flat()
+      .filter((x) => x && !x.internal && x.family === "IPv4")
+      .map((x) => x.address);
+  } catch {
+    // Network discovery is optional on restricted machines.
+    return [];
+  }
+}
+const addresses = networkAddresses();
 const port = Number(process.env.PORT ?? 3000);
 
 const rooms = new Map();
@@ -133,13 +148,24 @@ const server = createServer(async (req, res) => {
       check(body.length <= 216000, "Aufnahme zu groß.");
     }
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify(api(JSON.parse(body))));
+    const state = api(JSON.parse(body));
+    // Keep LAN addresses private to browsers running on the server computer.
+    if (
+      state.phase === "lobby" &&
+      req.socket.remoteAddress === "127.0.0.1" &&
+      /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host)
+    ) {
+      state.addresses = addresses;
+    }
+    res.end(JSON.stringify(state));
   } catch (e) {
     res.writeHead(400).end(JSON.stringify({ error: e.message }));
   }
 }).listen(port, host, () => {
   console.log(
-    `CrazyWords2Go • http://${debug ? host : "localhost"}:${server.address().port}${debug ? " • Debug (local only)" : ""}`,
+    `CrazyWords2Go • http://localhost:${server.address().port}${debug ? " • Debug" : ""}${localOnly ? " • Nur lokal" : ""}`,
   );
+  for (const address of addresses)
+    console.log(`Im Netzwerk: http://${address}:${server.address().port}`);
 });
 watchUpdates(server, () => rooms.size === 0);

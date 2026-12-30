@@ -20,7 +20,6 @@ function newPlayer(name) {
 }
 export function join(room, name) {
   check(room.phase === "lobby", "Spiel läuft bereits.");
-  check(!room.debug || !room.players.length, "Das ist ein privater Testraum.");
   check(room.players.length < 8, "Raum ist voll.");
   check(
     typeof name === "string" && name.trim() && name.length <= 18,
@@ -35,15 +34,31 @@ export function join(room, name) {
   room.players.push(player);
   return player;
 }
-function addBots(r, { bots = 2, auto = false }) {
+function configure(r, settings) {
+  const humans = r.players.length;
+  const {
+    bots = r.debug ? Math.max(0, 3 - humans) : 0,
+    auto = false,
+    pace = "relaxed",
+  } = settings;
   check(
-    r.players.length === 1 && Number.isInteger(bots) && bots >= 2 && bots <= 7,
+    ["relaxed", "normal", "manual"].includes(pace),
+    "Ungültiges Spieltempo.",
   );
-  check(typeof auto === "boolean");
+  check(Number.isInteger(bots) && bots >= 0 && bots <= 7);
+  check(typeof auto === "boolean" && (r.debug || (!auto && !bots)));
+  check(!auto || humans === 1, "Der Schnelltest ist nur allein möglich.");
+  check(humans + bots >= 3, "Ihr braucht mindestens drei Personen.");
+  check(
+    humans + bots <= 8,
+    "Mit Bots dürfen höchstens acht Personen mitspielen.",
+  );
+
+  r.pace = pace;
   r.auto = auto;
-  for (let i = 1; r.players.length <= bots; i++) {
+  for (let i = 1; r.players.length < humans + bots; i++) {
     const name = "Bot " + i;
-    if (r.players[0].name.toLowerCase() !== name.toLowerCase())
+    if (!r.players.some((p) => p.name.toLowerCase() === name.toLowerCase()))
       r.players.push({ ...newPlayer(name), bot: true });
   }
 }
@@ -62,7 +77,7 @@ function deal(r, now) {
     p.tiles = shuffle([...vowels.splice(0, 3), ...consonants.splice(0, 6)]);
     p.word = p.votes = p.clip = undefined;
   }
-  r.nextAt = r.debug ? now + 600 : null;
+  r.nextAt = r.players.some((p) => p.bot) ? now + 600 : null;
 }
 function score(r) {
   const author = r.players[r.author];
@@ -79,9 +94,17 @@ function score(r) {
 function scheduleReveal(r, now) {
   const n = r.players.length;
   const shown = r.step % (n + 1);
-  const short = r.debug && !(shown === 0 && r.players[r.author].clip);
-  // Give the whole recording time to play, even with a polling delay.
-  const delay = short ? 400 : shown === 0 ? 7000 : shown === n ? 5000 : 2500;
+  // Resuming a manual round uses relaxed timing. Only a solo simulation
+  // skips the time for reading the word aloud and discussing each answer.
+  const [word, guess, solution] =
+    r.pace === "normal" ? [7000, 2500, 5000] : [10000, 5000, 10000];
+  const delay = r.auto
+    ? 400
+    : shown === 0
+      ? word
+      : shown === n
+        ? solution
+        : guess;
   r.remaining = delay;
   r.nextAt = r.paused ? null : now + delay;
 }
@@ -142,8 +165,7 @@ export function act(r, p, a, now = Date.now()) {
   if (a.type === "leave" && r.phase === "lobby") {
     all.splice(i, 1);
   } else if (a.type === "start" && r.phase === "lobby" && i === 0) {
-    if (r.debug) addBots(r, a);
-    else check(n >= 3, "Ihr braucht mindestens drei Personen.");
+    configure(r, a);
     r.deck = shuffle(prompts);
     deal(r, now);
   } else if (a.type === "word" && r.phase === "write" && p.word === undefined) {
@@ -156,7 +178,7 @@ export function act(r, p, a, now = Date.now()) {
     p.word = a.word.trim();
     if (all.every((x) => x.word !== undefined)) {
       r.phase = "vote";
-      r.nextAt = r.debug ? now + 600 : null;
+      r.nextAt = all.some((x) => x.bot) ? now + 600 : null;
     }
   } else if (a.type === "vote" && r.phase === "vote" && !p.votes) {
     const v = a.votes;
@@ -174,7 +196,7 @@ export function act(r, p, a, now = Date.now()) {
       r.step = 0;
       r.author = (r.round - 1) % n;
       r.count = 1;
-      r.paused = false;
+      r.paused = !r.auto && r.pace === "manual";
       scheduleReveal(r, now);
     }
   } else if (a.type === "reset" && i === 0) {
@@ -182,7 +204,9 @@ export function act(r, p, a, now = Date.now()) {
     r.round = 0;
     r.nextAt = null;
     r.auto = false;
-    if (r.debug) all.splice(1);
+    // Bots are always appended after the entire human lobby.
+    const firstBot = all.findIndex((x) => x.bot);
+    if (firstBot !== -1) all.splice(firstBot);
     for (const x of all) {
       x.score = 0;
       x.word = x.votes = x.clip = undefined;
@@ -211,6 +235,7 @@ export function view(r, p) {
     me,
     debug: !!r.debug,
     auto: !!r.auto,
+    pace: r.pace ?? "relaxed",
     players: players.map((x) => ({
       name: x.name,
       bot: !!x.bot,

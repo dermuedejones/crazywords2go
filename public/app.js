@@ -250,8 +250,8 @@ function reveal(s, previous) {
     <div>${solved ? `<small>Lösung</small>${s.cards[solution]}` : "Welche Aufgabe passt?"}</div>
   </div>
   <div class="transport">
-    <div class="timing">${icon("clock")}<span>${s.paused ? "Pausiert" : upcoming + ' in <span id="countdown"></span>'}</span></div>
-    ${s.me === 0 ? (s.paused ? btn("resume", icon("play") + "Fortsetzen", "") : btn("pause", icon("pause") + "Pause", "")) + btn("next", "Weiter" + icon("arrow"), "") : ""}
+    <div class="timing">${icon("clock")}<span>${s.paused ? (s.pace === "manual" ? "Manuell" : "Pausiert") : upcoming + ' in <span id="countdown"></span>'}</span></div>
+    ${s.me === 0 ? (s.paused ? btn("resume", icon("play") + (s.pace === "manual" ? "Automatik" : "Fortsetzen"), "") : btn("pause", icon("pause") + "Pause", "")) + btn("next", "Weiter" + icon("arrow"), "") : ""}
   </div>
   <h3 class="guess-meta">Tipps <span>${solved ? hits + " Treffer" : guesses.length + " von " + others.length}</span></h3>
   <ul class="guesses">${rows}</ul>`;
@@ -302,30 +302,88 @@ function replay(button) {
   clip.play().catch(() => notice("Aufnahme konnte nicht abgespielt werden."));
 }
 
+const paceHints = {
+  relaxed: "10 s fürs Wort · 5 s pro Tipp · 10 s für die Lösung",
+  normal: "7 s fürs Wort · 2,5 s pro Tipp · 5 s für die Lösung",
+  manual: "Du deckst jeden Schritt mit „Weiter“ auf.",
+};
+let selectedAddress, selectedBots, selectedPace;
+
+function invitation(s) {
+  const url = new URL("/?room=" + s.code, location.origin);
+  if (s.addresses?.length) {
+    if (!s.addresses.includes(selectedAddress))
+      selectedAddress = s.addresses[0];
+    url.hostname = selectedAddress;
+  }
+  return url.href;
+}
+
+function lobby(s) {
+  const { players, me, debug, addresses = [] } = s;
+  const n = players.length;
+  const link = invitation(s);
+  const pace = selectedPace ?? s.pace ?? "relaxed";
+  const min = Math.max(0, 3 - n);
+  const bots = Math.max(min, Math.min(8 - n, selectedBots ?? min));
+  let html = `<h2>${debug ? "Testspiel" : "Raum"} ${s.code}</h2>
+    <div class="invite">
+      <img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
+      <div>${btn("copy", "Link kopieren", "")}
+      ${
+        addresses.length > 1
+          ? `<label>Netzwerkadresse<select id="address">${addresses.map((ip) => `<option ${ip === selectedAddress ? "selected" : ""}>${ip}</option>`).join("")}</select></label>`
+          : `<small>${esc(new URL(link).host)}</small>`
+      }
+      </div>
+    </div>
+    <h3>Mitspieler · ${n}/8</h3>
+    ${players.map((p, i) => `<div class="row">${esc(p.name)}${i === me ? " (du)" : ""}<span>${i === 0 ? "Spielleitung" : ""}</span></div>`).join("")}`;
+  if (me === 0) {
+    if (debug) {
+      html += `<label class="row">Bots<select id="bots">${Array.from(
+        { length: 9 - n - min },
+        (_, i) => i + min,
+      )
+        .map(
+          (k) =>
+            `<option value="${k}" ${bots === k ? "selected" : ""}>${k}</option>`,
+        )
+        .join("")}</select></label>`;
+    }
+    html += `<label class="row pace">Auflösung<select id="pace">
+      ${Object.entries({
+        relaxed: "Entspannt",
+        normal: "Klassisch",
+        manual: "Manuell",
+      })
+        .map(
+          ([key, title]) =>
+            `<option value="${key}" ${pace === key ? "selected" : ""}>${title}</option>`,
+        )
+        .join("")}
+      </select></label><small id="pace-hint">${paceHints[pace]}</small>
+      ${btn("start", "Spiel starten")}`;
+    if (debug && n === 1)
+      html += btn("simulate", "Schnelltest ohne Mitspieler", "link");
+  } else html += "<p>Warte auf die Spielleitung …</p>";
+  if (!debug && n < 3) html += "<p>Mindestens 3 Personen zum Starten</p>";
+  return html + btn("leave", "Raum verlassen", "link");
+}
+
 function render(previous) {
   const s = state,
     { me, players: ps, phase, round } = s,
     n = ps.length;
-  const host = me === 0,
-    link = location.origin + "/?room=" + code;
+  const host = me === 0;
   const waiting = waitingFor(s);
   const advance = (label) =>
     host
       ? btn("next", label + icon("arrow"))
       : "<p>Warte auf die Spielleitung …</p>";
   let html = "";
-  if (phase === "lobby" && s.debug) {
-    html = `<h2>Testspiel</h2><p>Spiele allein mit Bots oder lass alle sechs Runden automatisch ablaufen.</p>
-    <label class="row">Testspieler<select id="bots">${[2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}">${n} Bots</option>`).join("")}</select></label>
-    ${btn("simulate", "Schnelltest starten")}
-    <div class="divider">oder</div>
-    ${btn("start", "Selbst mitspielen", "")}${btn("leave", "Zur Startseite", "link")}`;
-  } else if (phase === "lobby") {
-    html = `<h2>Raum ${code}</h2><img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
-    ${btn("copy", "Einladungslink kopieren", "")}<h3>Mitspieler · ${n}/8</h3>
-    ${ps.map((p, i) => `<div class="row">${esc(p.name)}${i === me ? " (du)" : ""}<span>${i === 0 ? "Spielleitung" : ""}</span></div>`).join("")}
-    ${host ? btn("start", "Spiel starten") : "<p>Warte auf die Spielleitung …</p>"}
-    ${n < 3 ? "<p>Mindestens 3 Personen zum Starten</p>" : ""}${btn("leave", "Raum verlassen", "link")}`;
+  if (phase === "lobby") {
+    html = lobby(s);
   } else if (s.auto && ["write", "vote"].includes(phase)) {
     html = `<h2>${phase === "write" ? "Wörter erfinden" : "Tipps abgeben"}</h2>${waiting}`;
   } else if (phase === "write") {
@@ -387,7 +445,15 @@ function render(previous) {
   countdown();
 }
 main.onchange = (e) => {
-  if (e.target.matches("select[data-i]")) {
+  if (e.target.id === "pace") {
+    selectedPace = e.target.value;
+    $("#pace-hint").textContent = paceHints[selectedPace];
+  } else if (e.target.id === "bots") {
+    selectedBots = Number(e.target.value);
+  } else if (e.target.id === "address") {
+    selectedAddress = e.target.value;
+    $(".qr").src = "/qr?link=" + encodeURIComponent(invitation(state));
+  } else if (e.target.matches("select[data-i]")) {
     votes[e.target.dataset.i] =
       e.target.value === "" ? null : Number(e.target.value);
     render();
@@ -398,9 +464,10 @@ main.onclick = async (e) => {
   if (!b || !state || busy || b.closest("#voice")) return;
   if (b.hasAttribute("data-replay")) return replay(b);
   const a = b.dataset.action;
-  if (state.debug && (a === "start" || a === "simulate"))
+  if (a === "start" || a === "simulate")
     return send("start", {
-      bots: Number($("#bots").value),
+      pace: $("#pace").value,
+      bots: Number($("#bots")?.value ?? 0),
       auto: a === "simulate",
     });
   if (b.dataset.tile !== undefined) draft.push(Number(b.dataset.tile));
@@ -420,10 +487,10 @@ main.onclick = async (e) => {
     return send(a, { votes });
   } else if (a === "copy") {
     try {
-      await navigator.clipboard.writeText(location.href);
+      await navigator.clipboard.writeText(invitation(state));
       notice("Link kopiert!");
     } catch {
-      prompt("Einladungslink", location.href);
+      prompt("Einladungslink", invitation(state));
     }
     return;
   } else if (a === "exit") return exit();
@@ -442,7 +509,7 @@ function pollRoom() {
   if (token) send("poll");
   setTimeout(
     pollRoom,
-    state?.debug ? 160 : state?.phase === "reveal" ? 450 : 1200,
+    state?.auto ? 160 : state?.phase === "reveal" ? 450 : 1200,
   );
 }
 pollRoom();

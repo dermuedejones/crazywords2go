@@ -30,7 +30,7 @@ Wer bisher den Ordner `package` aus einer alten Version verwendet hat, beendet d
 
 ### Windows (PowerShell)
 
-Doppelklick auf **Start.cmd** für das normale Spiel oder **Debug.cmd** für ein lokales Testspiel. In PowerShell geht es auch so
+Doppelklick auf **Start.cmd** für das normale Spiel oder **Debug.cmd** für ein Testspiel mit Freunden und Bots. In PowerShell geht es auch so
 
 ```powershell
 .\Start.ps1
@@ -52,7 +52,8 @@ Beim Start sucht die portable Version automatisch nach einer neuen stabilen GitH
 
 | Option für das Startskript oder `node server.js` | Funktion |
 | --- | --- |
-| `--debug` | Lokales Spiel mit Bots auf 127.0.0.1 |
+| `--debug` | Testspiele mit Bots und weiteren Geräten im Netzwerk |
+| `--local` | Zugriff auf diesen Rechner beschränken, auch zusammen mit `--debug` |
 | `--auto-update` | Zusätzlich stündlich nach Updates suchen, wenn kein Raum offen ist |
 | `--update` | Update prüfen und ggf. installieren, danach beenden |
 | `--no-update` | Einmalig ohne Updateprüfung starten |
@@ -78,7 +79,7 @@ The global command checks for updates on startup and uses npm to update itself. 
 1. Open the **server's network address** on every device, including the host. For example, use `http://192.168.1.23:3000` on a trusted Wi-Fi network. Allow incoming connections on that port. A localhost link only works on the server computer.
 2. Enter a name, choose **Raum erstellen** and share the QR code, invitation link or five-letter code. The first player hosts the game. Keep your browser tab open. Refreshing it restores the session.
 3. Pick letters for your secret prompt. Optionally select **Aussprache aufnehmen** to record up to five seconds out of earshot. Preview or delete the clip before submitting. **Noch am Erfinden** and **Noch am Tippen** list the players who still need to submit.
-4. After everyone votes, the server shows each word for seven seconds, then reveals guesses every 2.5 seconds and shows the solution for five seconds. The host can pause, resume or step forward. Tap **Aussprache anhören** during the reveal or replay clips on the scoreboard. The host starts the next round from there.
+4. Before starting, choose the reveal pace under **Auflösung**. After everyone votes, the default shows the word for ten seconds, each new guess for five seconds and the solution for ten seconds. The host can pause, resume or step forward. Tap **Aussprache anhören** during the reveal or replay clips on the scoreboard. The host starts the next round from there.
 5. The highest score after six rounds wins. Ties are shared. Open **Spielregeln** for the full German instructions.
 
 ### Voice clips on phones
@@ -92,14 +93,24 @@ For remote play, put a single server process behind a trusted HTTPS reverse prox
 
 The server holds rooms and recordings in memory. Only players in that room can retrieve a clip during its word reveal or on that round's scoreboard. Starting another round, resetting the game or expiring the room clears its clips. Rooms expire after two hours without authenticated requests. Open tabs keep polling. Restarting clears all rooms. If someone loses their session, the host can cancel the game and start a fresh room.
 
-## Test a whole game on one computer
+## Testspiel mit Freunden und Bots
 
-Run `node server.js --debug` from the extracted ZIP folder (from source, `npm start -- --debug`). Open [http://127.0.0.1:3000](http://127.0.0.1:3000), choose **Testspiel mit Bots** and select 2–7 bots.
+Starte **Debug.cmd** unter Windows oder `bash ./start.sh --debug` unter Linux. Auch `node server.js --debug` funktioniert. Wie beim normalen Spiel ist der Server im Netzwerk erreichbar. Für ein rein lokales Testspiel nutze `node server.js --debug --local`.
 
-- **Schnelltest starten** simulates all players for six rounds. Two bots take about 40 seconds.
-- **Selbst mitspielen** lets you try tiles, voice recording, guessing, reveal controls and scoring against bots. Reveals run faster in test rooms.
+1. Öffne das Spiel, gib deinen Namen ein und wähle **Testspiel mit Bots**.
+2. Teile den QR-Code oder den Link aus der Lobby. Bei mehreren Netzwerkadressen wähle die IP im gemeinsamen WLAN. Alternativ öffnen alle die Netzwerkadresse aus der Konsole und geben den Raumcode ein. Für Gäste übers Internet verwende eine erreichbare, geschützte HTTPS-Adresse und öffne das Spiel selbst über diese Adresse.
+3. Warte, bis alle Gäste in der Lobby sind. Die Spielleitung wählt die Zahl der Bots und das Tempo. Mit Menschen und Bots zusammen sind 3–8 Plätze möglich. Bei zwei Menschen genügt ein Bot.
+4. Wähle **Spiel starten**. Wenn du allein bist, kannst du alternativ mit **Schnelltest ohne Mitspieler** sechs Runden in etwa 40 Sekunden simulieren (mit zwei Bots).
 
-Debug mode binds to the loopback interface. Keep it separate from a public reverse proxy. For real-player testing, open a normal room in separate browser profiles.
+### Tempo der Auflösung
+
+| Einstellung | Wort vorlesen | Abstand zwischen Tipps | Lösung ansehen |
+| --- | --- | --- | --- |
+| Entspannt (Standard) | 10 s | 5 s | 10 s |
+| Klassisch | 7 s | 2,5 s | 5 s |
+| Manuell | Weiter | Weiter | Weiter |
+
+Die Auswahl gilt für normale Partien und Testspiele mit echten Spielern. Im manuellen Modus entscheidet die Spielleitung mit **Weiter**, wann der nächste Schritt erscheint. **Automatik** schaltet für den Rest der Runde auf das entspannte Tempo. In der nächsten Runde startet die Auflösung wieder manuell.
 
 ## Development and releases
 

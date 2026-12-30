@@ -73,11 +73,11 @@ function game(debug = false) {
   return { r, host, send };
 }
 
-function revealing() {
+function revealing(pace) {
   const { r, host, send } = game();
   join(r, "P2");
   join(r, "P3");
-  send("start");
+  send("start", 0, { pace });
   host.clip = "private clip";
   for (const p of r.players) send("word", 0, { word: p.tiles[0] }, p);
   const votes = r.players.map((p) => p.answer);
@@ -85,8 +85,9 @@ function revealing() {
   return { r, host, send };
 }
 
-test("automatic reveal paces guesses and awards points only at the solution", () => {
-  const { r, host, send } = revealing();
+test("normal pace awards points only at the solution", () => {
+  const { r, host, send } = revealing("normal");
+  assert.equal(view(r, host).pace, "normal");
   const snapshot = () => view(r, r.players[1]);
   const start = snapshot();
   assert.equal(start.nextAt, 7000);
@@ -133,6 +134,44 @@ test("automatic reveal paces guesses and awards points only at the solution", ()
   assert.equal(host.clip, undefined);
 });
 
+test("relaxed is the default pace for reading, guesses and solution", () => {
+  const { r, host } = revealing();
+  assert.equal(view(r, host).pace, "relaxed");
+  for (const due of [10000, 15000, 20000, 30000, 40000]) {
+    assert.equal(r.nextAt, due);
+    tick(r, due);
+  }
+});
+
+test("manual waits on every step, then resumes relaxed until the next round", () => {
+  const { r, host, send } = revealing("manual");
+  assert.equal(view(r, host).pace, "manual");
+  for (let i = 0; i < 5; i++) {
+    assert.equal(r.nextAt, null);
+    assert.equal(r.paused, true);
+    tick(r, 50000);
+    assert.equal(r.step, i);
+    send("next", 50000);
+  }
+  assert.equal(r.author, 1);
+  assert.equal(r.paused, true);
+  send("resume", 50000);
+  assert.equal(r.nextAt, 55000);
+  for (const due of [55000, 60000, 70000, 80000, 85000, 90000, 100000]) {
+    assert.equal(r.nextAt, due);
+    tick(r, due);
+  }
+  assert.equal(r.phase, "scores");
+  send("next", 100000);
+  for (const p of r.players) send("word", 100000, { word: "" }, p);
+  const votes = r.players.map((p) => p.answer);
+  for (const p of r.players) send("vote", 100000, { votes }, p);
+  assert.equal(r.round, 2);
+  assert.equal(r.phase, "reveal");
+  assert.equal(r.paused, true);
+  assert.equal(r.nextAt, null);
+});
+
 test("host can pause, resume, or advance one step during pause", () => {
   const { r, host, send } = revealing();
   const other = r.players[1];
@@ -144,18 +183,18 @@ test("host can pause, resume, or advance one step during pause", () => {
   assert.equal(r.step, 0);
   assert.throws(() => send("resume", 20000, {}, other));
   send("resume", 20000);
-  assert.equal(r.nextAt, 26000);
-  tick(r, 26000);
+  assert.equal(r.nextAt, 29000);
+  tick(r, 29000);
   assert.equal(r.step, 1);
-  send("pause", 26000);
-  assert.throws(() => send("next", 26000, {}, other));
-  send("next", 26000);
+  send("pause", 29000);
+  assert.throws(() => send("next", 29000, {}, other));
+  send("next", 29000);
   tick(r, 90000);
   assert.equal(r.step, 2);
   send("resume", 90000);
-  assert.equal(r.nextAt, 92500);
+  assert.equal(r.nextAt, 95000);
   send("reset", 91000);
-  tick(r, 92500);
+  tick(r, 95000);
   assert.equal(r.phase, "lobby");
   assert.equal(host.clip, undefined);
   assert.deepEqual(
@@ -164,14 +203,20 @@ test("host can pause, resume, or advance one step during pause", () => {
   );
 });
 
-test("debug rooms are solo, opt-in and limited to 2–7 bots", () => {
+test("settings are validated before adding bots or dealing", () => {
   const regular = game();
+  join(regular.r, "P2");
+  join(regular.r, "P3");
   assert.throws(() =>
     regular.send("start", 0, { debug: true, bots: 2, auto: true }),
   );
+  assert.throws(() => regular.send("start", 0, { bots: 1 }));
+  assert.throws(() => regular.send("start", 0, { auto: true }));
+  assert.equal(regular.r.phase, "lobby");
   const { r, host, send } = game(true);
   assert.equal(view(r, host).debug, true);
-  assert.throws(() => join(r, "Human"));
+  for (const pace of ["fast", "", ["normal"], false, null])
+    assert.throws(() => send("start", 0, { pace }));
   for (const bots of [-1, 0, 1, 2.1, 8, "7", null])
     assert.throws(() => send("start", 0, { bots }));
   assert.throws(() => send("start", 0, { auto: "true" }));
@@ -185,7 +230,55 @@ test("debug rooms are solo, opt-in and limited to 2–7 bots", () => {
   assert.equal(r.phase, "lobby");
 });
 
-test("manual debug waits for the host, protects hands and allows recorded audio", () => {
+test("mixed rooms wait for every human and keep all human sessions on reset", () => {
+  const { r, host, send } = game(true);
+  const other = join(r, "boT 2");
+  assert.throws(() => send("start", 0, { bots: 1 }, other));
+  assert.throws(() => send("start", 0, { bots: 1, auto: true }));
+  assert.throws(() => send("start", 0, { bots: 0 }));
+  assert.throws(() => send("start", 0, { bots: 7 }));
+  assert.deepEqual(r.players, [host, other]);
+  send("start", 0, { bots: 1, pace: "normal" });
+  const bot = r.players[2];
+  assert.equal(bot.name, "Bot 3");
+  assert.throws(() => join(r, "Late"));
+  send("word", 100, { word: host.tiles[0] });
+  tick(r, 600);
+  assert.equal(r.phase, "write");
+  assert.deepEqual(
+    view(r, other).players.map((p) => p.ready),
+    [true, false, true],
+  );
+  send("word", 800, { word: other.tiles[0] }, other);
+  const votes = r.players.map((p) => p.answer);
+  send("vote", 900, { votes }, other);
+  tick(r, 1400);
+  assert.equal(r.phase, "vote");
+  assert.deepEqual(
+    view(r, host).players.map((p) => p.ready),
+    [false, true, true],
+  );
+  send("vote", 1600, { votes });
+  assert.equal(r.phase, "reveal");
+  assert.equal(view(r, other).pace, "normal");
+  assert.equal(r.nextAt, 8600);
+  for (let i = 0; i < 12; i++) tick(r, r.nextAt);
+  assert.equal(r.phase, "scores");
+  assert(host.score > 0 && other.score > 0);
+  send("reset", 100000);
+  assert.deepEqual(r.players, [host, other]);
+  for (const p of r.players) {
+    assert.equal(p.score, 0);
+    assert.equal(p.votes, undefined);
+  }
+  join(r, "Bot 3");
+  send("start", 110000, { bots: 0, pace: "manual" });
+  assert.equal(r.nextAt, null);
+  assert.equal(r.players.length, 3);
+  assert(r.players.every((p) => !p.bot));
+});
+
+test("solo debug waits for the host, protects hands and uses relaxed timing", () => {
   const { r, host, send } = game(true);
   send("start");
   tick(r, 600);
@@ -222,9 +315,9 @@ test("manual debug waits for the host, protects hands and allows recorded audio"
   assert(!JSON.stringify(vote).includes("private clip"));
   assert(vote.players.every((p) => !p.votes && p.answer === undefined));
   send("vote", 2000, { votes: r.players.map((p) => p.answer) });
-  assert.equal(r.nextAt, 9000);
-  tick(r, 9000);
-  assert.equal(r.nextAt, 9400);
+  assert.equal(r.nextAt, 12000);
+  tick(r, 12000);
+  assert.equal(r.nextAt, 17000);
   for (let i = 0; i < 11; i++) tick(r, r.nextAt);
   assert.equal(r.phase, "scores");
   tick(r, 99999);
@@ -242,8 +335,10 @@ for (const bots of [2, 7])
       assert.equal(r.round, round);
       tick(r, r.nextAt);
       assert.equal(r.phase, "vote");
+      const started = r.nextAt;
       tick(r, r.nextAt);
       assert.equal(r.phase, "reveal");
+      assert.equal(r.nextAt, started + 400);
       for (let i = 0; i < n * (n + 1); i++) {
         assert.equal(r.step, i);
         if (bots === 2) assert(r.nextAt <= 40000);

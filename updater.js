@@ -180,7 +180,8 @@ export async function handleUpdates() {
   );
   if (args.includes("--help") || args.includes("-h")) {
     console.log(`CrazyWords2Go v${version}
-  --debug        Lokales Testspiel mit Bots
+  --debug        Testspiele mit Bots und weiteren Geräten erlauben
+  --local        Nur auf diesem Rechner erreichbar (127.0.0.1)
   --update       Update prüfen, ggf. installieren und beenden
   --auto-update  Zusätzlich stündlich nach Updates suchen, wenn kein Raum offen ist
   --no-update    Ohne Update-Prüfung starten

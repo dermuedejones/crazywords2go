@@ -866,3 +866,51 @@ select {
     opacity: 0;
   }
 }
+
+.invite {
+  display: grid;
+  grid-template-columns: minmax(100px, 42%) 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.invite .qr {
+  width: 100%;
+  margin: 0;
+}
+.invite > div {
+  min-width: 0;
+}
+.invite button {
+  padding: 9px 5px;
+  font-size: 16px;
+}
+.invite small,
+.invite label {
+  display: block;
+  margin: 14px 0 0;
+  text-align: center;
+  color: #564974;
+  font-size: 14px;
+}
+.invite select {
+  max-width: 100%;
+  padding: 5px;
+  border-width: 2px;
+  margin-top: 5px;
+}
+.pace {
+  border: 0;
+  margin: 0 0 5px;
+  flex-wrap: wrap;
+}
+#pace-hint {
+  color: #564974;
+  display: block;
+}
+[data-action="simulate"] {
+  color: #5630ac;
+  text-decoration: underline;
+}
+[data-action="simulate"] + .link {
+  margin-top: 0;
+}
