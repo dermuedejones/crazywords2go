@@ -2,7 +2,25 @@
 
 Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen spielen im Browser auf ihrem eigenen Gerät.
 
-## ZIP entpacken und starten
+## Schnellstart mit einem Befehl
+
+Öffne ein Terminal in einem **leeren, beschreibbaren Ordner**. Der passende Einzeiler lädt die aktuelle ZIP herunter, entpackt sie und startet den Server. Du brauchst Node.js ab Version 22 oder [fnm](https://github.com/Schniz/fnm) zum Einrichten von Node.js 24.
+
+**Windows PowerShell**
+
+```powershell
+& { $ErrorActionPreference = 'Stop'; Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/dermuedejones/crazywords2go/releases/latest/download/CrazyWords2Go.zip' -OutFile CrazyWords2Go.zip; Expand-Archive -LiteralPath CrazyWords2Go.zip -DestinationPath .; & .\CrazyWords2Go\Start.ps1 }
+```
+
+**Linux Bash** (mit `curl` und `unzip`)
+
+```bash
+curl -fL https://github.com/dermuedejones/crazywords2go/releases/latest/download/CrazyWords2Go.zip -o CrazyWords2Go.zip && unzip -q CrazyWords2Go.zip && bash ./CrazyWords2Go/start.sh
+```
+
+Öffne danach [http://localhost:3000](http://localhost:3000). Für spätere Starts reicht im selben Ordner `.\CrazyWords2Go\Start.ps1` oder `bash ./CrazyWords2Go/start.sh`. Das Spiel prüft beim Start selbst auf Updates.
+
+## ZIP manuell entpacken und starten
 
 [**CrazyWords2Go.zip herunterladen**](https://github.com/dermuedejones/crazywords2go/releases/latest/download/CrazyWords2Go.zip)
 
