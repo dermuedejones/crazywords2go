@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 
 function wav(samples) {
   const b = Buffer.alloc(44 + samples * 2);
@@ -37,8 +38,9 @@ async function server(t) {
     }),
   ]);
   const port = out.toString().match(/localhost:(\d+)/)[1];
-  return async (type, params = {}, expected = 200) => {
-    const res = await fetch("http://127.0.0.1:" + port + "/api", {
+  const endpoint = "http://127.0.0.1:" + port + "/api";
+  const post = async (type, params = {}, expected = 200) => {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type, ...params }),
@@ -46,7 +48,58 @@ async function server(t) {
     assert.equal(res.status, expected, type);
     return res.json();
   };
+  post.health = (options) => fetch(endpoint + "/health", options);
+  return post;
 }
+
+test("health reports the running version and room count without game data", async (t) => {
+  const post = await server(t);
+  const { version } = JSON.parse(
+    readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+  );
+  async function checkHealth(activeRooms) {
+    const res = await post.health();
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /^application\/json\b/);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("connection"), "close");
+    const health = await res.json();
+    const { uptimeSeconds } = health;
+    assert.ok(Number.isSafeInteger(uptimeSeconds) && uptimeSeconds >= 0);
+    assert.deepEqual(health, {
+      app: "crazywords2go",
+      status: "ok",
+      version,
+      uptimeSeconds,
+      activeRooms,
+    });
+  }
+  await checkHealth(0);
+  const { code, token } = await post("create", { name: "Anna" });
+  await post("join", { code, name: "Ben" });
+  await post("join", { code, name: "Leo" });
+  await post("start", { code, token, phase: "lobby", round: 0 });
+  await post("chat", { code, token, text: "Hallo!" });
+  const before = await post("poll", { code, token });
+  await checkHealth(1);
+  const lobby = await post("create", { name: "Mia", public: true });
+  await checkHealth(2);
+  const rejected = await post.health({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "create", name: "Leo" }),
+  });
+  assert.equal(rejected.status, 405);
+  assert.equal(rejected.headers.get("allow"), "GET");
+  await post("leave", {
+    code: lobby.code,
+    token: lobby.token,
+    phase: "lobby",
+    round: 0,
+  });
+  await checkHealth(1);
+  assert.deepEqual(await post("poll", { code, token }), before);
+});
 
 test("room chat is private to the seats present when a message was sent", async (t) => {
   const post = await server(t);

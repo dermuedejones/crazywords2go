@@ -11,6 +11,9 @@ import { photoForRoom } from "./profiles.js";
 import { handleUpdates, watchUpdates } from "./updater.js";
 
 await handleUpdates();
+const { version } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+);
 const debug = process.argv.includes("--debug");
 const localOnly = process.argv.includes("--local");
 const host = localOnly ? "127.0.0.1" : "0.0.0.0";
@@ -208,6 +211,24 @@ const server = createServer(async (req, res) => {
   res.setHeader("Permissions-Policy", "microphone=(self)");
   try {
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/api/health") {
+      if (req.method !== "GET") {
+        res.writeHead(405, { Allow: "GET" }).end();
+        return;
+      }
+      // The updater waits for zero connections before replacing the worker.
+      res.setHeader("Connection", "close");
+      res.setHeader("Content-Type", "application/json");
+      return res.end(
+        JSON.stringify({
+          app: "crazywords2go",
+          status: "ok",
+          version,
+          uptimeSeconds: Math.floor(process.uptime()),
+          activeRooms: rooms.size,
+        }),
+      );
+    }
     const asset = assets.get(url.pathname);
     if (asset) {
       res.setHeader("Content-Type", asset[1]);
