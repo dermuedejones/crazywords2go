@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 
 function wav(samples) {
   const b = Buffer.alloc(44 + samples * 2);
@@ -37,8 +38,9 @@ async function server(t) {
     }),
   ]);
   const port = out.toString().match(/localhost:(\d+)/)[1];
-  return async (type, params = {}, expected = 200) => {
-    const res = await fetch("http://127.0.0.1:" + port + "/api", {
+  const endpoint = "http://127.0.0.1:" + port + "/api";
+  const post = async (type, params = {}, expected = 200) => {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type, ...params }),
@@ -46,7 +48,43 @@ async function server(t) {
     assert.equal(res.status, expected, type);
     return res.json();
   };
+  post.health = (options) => fetch(endpoint + "/health", options);
+  return post;
 }
+
+test("local health reports only service details, even with an open room", async (t) => {
+  const post = await server(t);
+  const { version } = JSON.parse(
+    readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+  );
+  async function checkHealth() {
+    const res = await post.health();
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /^application\/json\b/);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("connection"), "close");
+    const health = await res.json();
+    const { uptimeSeconds } = health;
+    assert.ok(Number.isSafeInteger(uptimeSeconds) && uptimeSeconds >= 0);
+    assert.deepEqual(health, {
+      app: "crazywords2go",
+      status: "ok",
+      version,
+      uptimeSeconds,
+    });
+  }
+  await checkHealth();
+  await post("create", { name: "Anna" });
+  await checkHealth();
+  const rejected = await post.health({ method: "POST" });
+  assert.equal(rejected.status, 405);
+  assert.equal(rejected.headers.get("allow"), "GET");
+  for (const header of ["Forwarded", "X-Forwarded-For", "X-Real-IP", "Via"]) {
+    const res = await post.health({ headers: { [header]: "192.168.1.20" } });
+    assert.equal(res.status, 403);
+    assert.equal(await res.text(), "");
+  }
+});
 
 test("room chat is private to the seats present when a message was sent", async (t) => {
   const post = await server(t);

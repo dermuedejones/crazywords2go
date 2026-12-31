@@ -111,6 +111,10 @@ sudo systemctl enable --now crazywords2go  # Wieder einschalten
 
 Für einen anderen Port oder den Testmodus öffne mit `sudo nano /etc/default/crazywords2go` die Einstellungen. Standardmäßig stehen dort `PORT=3000` und `OPTIONS="--auto-update"`. Für Testspiele mit Bots und weiteren Geräten setze `OPTIONS="--auto-update --debug"`. Übernimm Änderungen mit `sudo systemctl restart crazywords2go`, sobald alle Partien beendet sind. Ein Neustart löscht offene Räume und Aufnahmen.
 
+### Serverstatus für Pi2help
+
+Mit `curl -fsS http://127.0.0.1:3000/api/health` prüfst du direkt auf dem Pi, ob der Spielserver antwortet. Passe bei Bedarf den Port an. `GET /api/health` ist nur lokal verfügbar und liefert ausschließlich `app` (`crazywords2go`), `status` (`ok`), die laufende `version` und die Prozesslaufzeit in Sekunden (`uptimeSeconds`).
+
 ## ZIP manuell entpacken und starten
 
 [**CrazyWords2Go.zip herunterladen**](https://github.com/dermuedejones/crazywords2go/releases/latest/download/CrazyWords2Go.zip)

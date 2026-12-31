@@ -11,6 +11,9 @@ import { photoForRoom } from "./profiles.js";
 import { handleUpdates, watchUpdates } from "./updater.js";
 
 await handleUpdates();
+const { version } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+);
 const debug = process.argv.includes("--debug");
 const localOnly = process.argv.includes("--local");
 const host = localOnly ? "127.0.0.1" : "0.0.0.0";
@@ -201,6 +204,14 @@ function api(a) {
   if (state.nextAt) state.serverNow = Date.now();
   return state;
 }
+
+function localRequest(req) {
+  return (
+    req.socket.remoteAddress === "127.0.0.1" &&
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host)
+  );
+}
+
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
@@ -210,6 +221,30 @@ const server = createServer(async (req, res) => {
   res.setHeader("Permissions-Policy", "microphone=(self)");
   try {
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/api/health") {
+      const forwarded = Object.keys(req.headers).some((key) =>
+        /^(forwarded$|x-forwarded-|x-real-ip$|via$)/i.test(key),
+      );
+      if (!localRequest(req) || forwarded) {
+        res.writeHead(403).end();
+        return;
+      }
+      if (req.method !== "GET") {
+        res.writeHead(405, { Allow: "GET" }).end();
+        return;
+      }
+      // The updater waits for zero connections before replacing the worker.
+      res.setHeader("Connection", "close");
+      res.setHeader("Content-Type", "application/json");
+      return res.end(
+        JSON.stringify({
+          app: "crazywords2go",
+          status: "ok",
+          version,
+          uptimeSeconds: Math.floor(process.uptime()),
+        }),
+      );
+    }
     const asset = assets.get(url.pathname);
     if (asset) {
       res.setHeader("Content-Type", asset[1]);
@@ -238,11 +273,7 @@ const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     const state = api(JSON.parse(body));
     // Keep LAN addresses private to browsers running on the server computer.
-    if (
-      state.phase === "lobby" &&
-      req.socket.remoteAddress === "127.0.0.1" &&
-      /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host)
-    ) {
+    if (state.phase === "lobby" && localRequest(req)) {
       state.addresses = addresses;
     }
     res.end(JSON.stringify(state));
