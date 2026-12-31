@@ -245,7 +245,7 @@ async function request(data, controller = new AbortController()) {
 
 // Chat has its own request so posting never cancels a game action or a poll.
 let since = 0;
-const updateChat = setupChat(async (text) => {
+const chat = setupChat(async (text) => {
   try {
     const s = await request({ type: "chat", text, since });
     if (s.error) return s.error;
@@ -258,7 +258,7 @@ const updateChat = setupChat(async (text) => {
 });
 function receiveChat(s) {
   const messages = s.chat.filter((message) => message.id > since);
-  updateChat(messages, s.players[s.me].name);
+  chat.update(messages, s.players, s.me);
   if (messages.length) since = messages.at(-1).id;
   // A chat message alone must not redraw the board or interrupt audio.
   delete s.chat;
@@ -340,8 +340,8 @@ function applyState(s) {
     if (s.round !== state?.round) clips.clear();
     draft = [];
     votes = s.players.map((_, i) => (i === s.me ? s.answer : null));
-    scrollTo(0, 0);
-  } else if (s.author !== state?.author) scrollTo(0, 0);
+    $("#play-area").scrollTop = 0;
+  } else if (s.author !== state?.author) $("#play-area").scrollTop = 0;
   const previous = state;
   // A vote should not restart the winners' animation or interrupt a clip.
   if (s.phase === "end" && previous?.phase === "end" &&
@@ -665,6 +665,7 @@ function render(previous) {
   <div class="game-panel"><section class="card game ${results ? phase : ""}">${meta}${html}</section>
   ${round && host && phase !== "end" ? btn("reset", "Partie abbrechen", "link") : ""}</div>`;
   if (table) arrangeSeats();
+  chat.placeBubbles();
   refreshAvatars(ps);
   if (focusAction) {
     const action =
@@ -683,7 +684,8 @@ main.onchange = async (e) => {
         e.target.checked = state.public;
         e.target.disabled = false;
       }
-      $("#public-room")?.focus({ preventScroll: true });
+      if (document.activeElement === document.body)
+        $("#public-room")?.focus({ preventScroll: true });
     } else {
       publicRoom = checked;
       $(".visibility").outerHTML = visibility(checked);

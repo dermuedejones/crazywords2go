@@ -12,7 +12,11 @@ Die Liste aktualisiert sich alle fünf Sekunden. Sie zeigt den Raumcode, die Anz
 
 ## Raumchat
 
-Über die **Sprechblase** oben kannst du in der Lobby, während der Partie und am Spielende mit allen im Raum schreiben. Die Zahl zeigt ungelesene Nachrichten an. Beim Schließen des Chats bleibt dein Entwurf im Tab erhalten. Eine Nachricht darf bis zu 300 Zeichen lang sein.
+In der Lobby, während der Partie und am Spielende bleibt die **Chatleiste** unten sichtbar. Auf dem Handy tippst du ins Schreibfeld. Mit einer Tastatur kannst du vom Spielfeld aus direkt losschreiben. **Enter** sendet die Nachricht, **Esc** verlässt das Schreibfeld. Andere Eingabefelder und Auswahllisten behalten ihre Tastatursteuerung.
+
+Die Leiste zeigt eine Vorschau mit Name und Profilbild. Am Tisch erscheint eine neue Nachricht zusätzlich kurz als Sprechblase beim Absender. Bei wenig Platz zeigt die Blase einen kürzeren Text oder drei Punkte. Auch in den Spielregeln, der Set-Auswahl und der Profilbearbeitung siehst du oben eine Vorschau.
+
+Tippe auf die Vorschau oder eine Sprechblase, um den Verlauf zu öffnen. Die Zahl an der Sprechblase zeigt die ungelesenen Nachrichten. Dein Entwurf bleibt beim Wechsel der Ansicht und beim Schließen des Verlaufs erhalten. Eine Nachricht darf bis zu 300 Zeichen lang sein.
 
 Der Server hält die letzten 80 Nachrichten pro Raum im Arbeitsspeicher. Wer später beitritt, sieht nur Nachrichten ab dem eigenen Beitritt. Bei einer Revanche bleibt der Chat bestehen. Wenn der Raum gelöscht oder der Server neu gestartet wird, endet auch der Chat.
 
@@ -179,7 +183,9 @@ Choose a short recording up to 5 MB. The browser converts the first five seconds
 
 For remote play, put a single server process behind a trusted HTTPS reverse proxy with access controls for your group. Allow JSON requests of at least 216 KB. GitHub Pages cannot host the game server.
 
-The server holds rooms, chat messages and recordings in memory. Use the speech bubble at any stage of a game to chat with the room. You can see up to 80 messages sent since you joined. The same browser tab checks the game state and catches up on missed messages when you return. **Wieder verbunden** confirms that the server responded after a connection loss.
+In a room, type directly from the board or tap the chat bar at the bottom. Press **Enter** to send. Incoming messages appear in the bar and briefly beside the sender in table view. Tap a preview or speech bubble for the full conversation. You can see up to 80 messages sent since you joined.
+
+The server holds rooms, chat messages and recordings in memory. The same browser tab checks the game state and catches up on missed messages when you return. **Wieder verbunden** confirms that the server responded after a connection loss.
 
 Only players in that room can retrieve a clip during its word reveal or on that round's scoreboard. Starting another round, resetting the game or expiring the room clears its clips. Rooms expire after two hours without authenticated requests. Visible tabs keep polling. Restarting clears all rooms. If someone loses their session, the host can cancel the game and start a fresh room.
 

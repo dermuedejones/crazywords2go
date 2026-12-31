@@ -20,7 +20,8 @@
   height: 1px;
   overflow: hidden;
 }
-#open-chat b:not(:empty) {
+#open-chat b:not(:empty),
+#chat-history b:not(:empty) {
   position: absolute;
   top: -10px;
   right: -9px;
@@ -74,7 +75,7 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .chat-heading,
-#chat form {
+#chat-compose {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -96,10 +97,11 @@
   color: #12583f;
 }
 .chat-heading small[data-status="retrying"],
-#chat [role="alert"] {
+#chat-compose [role="alert"] {
   color: #8d1933;
 }
-#chat button {
+#chat button,
+#chat-compose button {
   border-width: 2px;
   box-shadow: 0 3px var(--ink);
 }
@@ -200,12 +202,14 @@
   left: 0;
   right: 0;
   width: fit-content;
+  max-width: calc(100% - 24px);
+  text-align: left;
   margin-inline: auto;
   background: var(--yellow);
   padding: 6px 12px;
   font-size: 15px;
 }
-#chat form {
+#chat-compose {
   flex-wrap: wrap;
 }
 #chat-input {
@@ -229,18 +233,233 @@
   color: #594e70;
   cursor: default;
 }
-#chat [role="alert"]:not(:empty) {
+#chat-compose [role="alert"]:not(:empty) {
   flex-basis: 100%;
 }
-#chat [role="alert"]:empty {
+#chat-compose [role="alert"]:empty {
   display: none;
 }
 @media (max-height: 420px) {
   .chat-heading,
-  #chat form {
+  #chat #chat-compose {
     padding-block: 6px 9px;
   }
   #chat-title {
     font-size: 22px;
+  }
+}
+
+/* The board scrolls independently. The reply field always has its own space. */
+body:has(#chat-dock:not([hidden])) {
+  position: fixed;
+  inset: var(--chat-top, 0px) 0 auto;
+  height: var(--chat-height, 100dvh);
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+body:has(#chat-dock:not([hidden])) #play-area {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 10px 0 24px;
+}
+body:has(#chat[open]) #chat-dock {
+  visibility: hidden;
+}
+#chat-dock {
+  background: #c6afff;
+  padding: 5px 12px max(14px, env(safe-area-inset-bottom));
+}
+#chat-dock[hidden],
+#chat-dock [hidden],
+#chat #chat-history {
+  display: none;
+}
+.chat-bar {
+  margin: auto;
+  width: min(100%, 540px);
+  border: var(--line);
+  background: #fffcf6;
+  box-shadow: 4px 5px var(--ink);
+  border-radius: 21px;
+}
+#chat-dock #chat-compose {
+  padding: 7px;
+  gap: 8px;
+  min-height: 58px;
+}
+.chat-bar:has(.chat-preview:not([hidden])) {
+  min-height: 104px;
+}
+.chat-bar:has(.chat-preview[hidden]) {
+  min-height: 64px;
+}
+#chat-history {
+  width: 42px;
+  height: 42px;
+  background: var(--yellow);
+  padding: 0;
+  flex: none;
+  position: relative;
+  border-radius: 13px;
+}
+#chat-history b:not(:empty) {
+  top: -6px;
+  right: -5px;
+}
+#chat-dock #chat-send,
+#chat-dock #chat-input {
+  height: 42px;
+}
+#chat-dock #chat-input {
+  background: #f1ecff;
+  border: 2px solid transparent;
+  border-radius: 12px;
+}
+#chat-dock #chat-input:focus {
+  outline: 0;
+  border-color: var(--purple);
+  background: white;
+}
+#chat-dock #chat-input::placeholder {
+  color: #675a82;
+}
+#chat-send {
+  border-color: var(--ink);
+}
+#chat-dock .chat-preview,
+.chat-shortcut {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  box-shadow: none;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.25;
+  min-height: 40px;
+  padding: 8px 13px 6px;
+}
+.chat-who {
+  --avatar-size: 26px;
+  display: flex;
+}
+.chat-summary {
+  min-width: 0;
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.chat-summary bdi:first-child {
+  color: #5d28bd;
+  margin-right: 4px;
+}
+#chat-latest .chat-summary { -webkit-line-clamp: 1; }
+#chat-dock .chat-preview {
+  padding: 6px 12px 7px;
+  background: #f3edff;
+  border-radius: 18px 18px 0 0;
+  border-bottom: 1px solid #d5c9ef;
+}
+.chat-preview svg:not(.art) {
+  color: #5928bc;
+  width: 18px;
+  height: 18px;
+}
+.chat-shortcut {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f4eeff;
+  border: 2px solid;
+  margin: 0 0 12px;
+}
+.chat-shortcut svg:not(.art) {
+  fill: var(--yellow);
+  flex: none;
+}
+body:has(#chat-dock:not([hidden])) #toast {
+  position: absolute;
+  grid-row: 1 / 2;
+  text-align: center;
+  pointer-events: none;
+}
+@media (max-width: 430px) {
+  #chat-dock { padding-inline: 9px 12px; }
+  #chat-dock #chat-compose { gap: 6px; }
+  #chat-dock #chat-input { font-size: 16px; padding-inline: 7px; }
+}
+@media (max-height: 420px) {
+  #chat-dock { padding-block: 0 7px; }
+  #chat-dock .chat-preview { min-height: 31px; padding-block: 4px; }
+  .chat-who { --avatar-size: 22px; }
+  .chat-summary { -webkit-line-clamp: 1; }
+  .chat-bar:has(.chat-preview:not([hidden])) { min-height: 95px; }
+}
+
+.seat-message {
+  position: absolute;
+  z-index: 3;
+  width: max-content;
+  max-width: min(65%, 250px);
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px var(--ink);
+  font-size: clamp(14px, 2.8cqw, 17px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  transform-origin: var(--tail) bottom;
+}
+.seat-message span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.seat-message::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail) - 7px);
+  width: 12px;
+  height: 12px;
+  bottom: -8px;
+  background: inherit;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  box-shadow: 2px 2px var(--ink);
+}
+.seat-message[data-side="below"] { transform-origin: var(--tail) top; }
+.seat-message[data-side="below"]::after {
+  top: -8px;
+  transform: rotate(225deg);
+  box-shadow: none;
+}
+.seat-message[data-size="compact"] {
+  max-width: 37%;
+  font-size: 13px;
+  padding: 3px 7px;
+}
+.seat-message[data-size="compact"] span { -webkit-line-clamp: 1; }
+.seat-message[data-size="icon"] {
+  width: 28px;
+  height: 23px;
+  padding: 0;
+  background: var(--yellow);
+}
+.seat-message[data-size="icon"] span { display: none; }
+.seat-message[data-size="icon"]::before {
+  content: "•••";
+  font: 14px/1 Lilita;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seat-message { animation: say 220ms ease-out; }
+  @keyframes say {
+    from { scale: .8; opacity: .25; }
+    65% { scale: 1.04; }
   }
 }

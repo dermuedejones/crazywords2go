@@ -12,35 +12,38 @@
   <link rel="stylesheet" href="/set-picker.css" />
   <link rel="stylesheet" href="/rooms.css" />
   <link rel="stylesheet" href="/chat.css" />
-  <header>
-    <div class="brand">
-      <img src="/logo.svg" alt="Crazy Words 2 Go" /><span aria-hidden="true"
-        >Crazy Words <em>2 Go</em></span
-      >
-    </div>
-    <button id="layout" aria-label="Tischansicht" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <ellipse cx="12" cy="12" rx="8" ry="5" />
-        <path d="M10 3h4m-4 18h4M2 5l2-1M20 4l2 1M2 19l2 1m16 0 2-1" />
-      </svg>
-      Tisch
-    </button>
-    <button id="open-chat" hidden></button>
-    <button id="profile" aria-label="Avatar ändern" hidden></button>
-    <button id="effects" aria-label="Spieltöne" aria-pressed="true">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M3 9h4l5-4v14l-5-4H3Z" />
-        <path class="on" d="M16 9q3 3 0 6M19 6q6 6 0 12" />
-        <path class="off" d="m16 9 6 6m-6 0 6-6" />
-      </svg>
-    </button>
-    <button id="help" aria-label="Spielregeln">
-      <b>?</b><span>Spielregeln</span>
-    </button>
-  </header>
-  <div id="connection" role="status" aria-atomic="true"></div>
-  <main></main>
+  <div id="play-area">
+    <header>
+      <div class="brand">
+        <img src="/logo.svg" alt="Crazy Words 2 Go" /><span aria-hidden="true"
+          >Crazy Words <em>2 Go</em></span
+        >
+      </div>
+      <button id="layout" aria-label="Tischansicht" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <ellipse cx="12" cy="12" rx="8" ry="5" />
+          <path d="M10 3h4m-4 18h4M2 5l2-1M20 4l2 1M2 19l2 1m16 0 2-1" />
+        </svg>
+        Tisch
+      </button>
+      <button id="open-chat" hidden></button>
+      <button id="profile" aria-label="Avatar ändern" hidden></button>
+      <button id="effects" aria-label="Spieltöne" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3Z" />
+          <path class="on" d="M16 9q3 3 0 6M19 6q6 6 0 12" />
+          <path class="off" d="m16 9 6 6m-6 0 6-6" />
+        </svg>
+      </button>
+      <button id="help" aria-label="Spielregeln">
+        <b>?</b><span>Spielregeln</span>
+      </button>
+    </header>
+    <div id="connection" role="status" aria-atomic="true"></div>
+    <main></main>
+  </div>
   <div id="toast" role="status"></div>
+  <aside id="chat-dock" aria-label="Raumchat" hidden></aside>
   <dialog id="chat" aria-labelledby="chat-title"></dialog>
   <dialog id="set-picker" aria-labelledby="set-title">
     <form>
@@ -65,8 +68,9 @@
   <dialog id="rules">
     <button id="close" aria-label="Schließen">×</button>
     <h2>So geht’s</h2>
-    Über die Sprechblase kannst du jederzeit mit allen im Raum schreiben.
-    Die Zahl zeigt an, wie viele neue Nachrichten auf dich warten.
+    Unten siehst du die letzte Nachricht aus dem Raum. Tippe auf das
+    Schreibfeld oder schreib auf der Tastatur einfach los. Mit Enter schickst
+    du die Nachricht ab. Die Sprechblase öffnet den ganzen Verlauf.
     Unter „Aufgabensets“ kann die Spielleitung vor dem Start mehrere Sets
     mischen und die rot unterstrichenen Aufgaben für Erwachsene weglassen.
     <h3>1 · Erfinden</h3>
