@@ -30,7 +30,12 @@ async function server(t) {
     },
   );
   t.after(() => child.kill());
-  const [out] = await once(child.stdout, "data");
+  const [out] = await Promise.race([
+    once(child.stdout, "data"),
+    once(child, "exit").then(([code]) => {
+      throw new Error(`Game server exited before listening (code ${code}).`);
+    }),
+  ]);
   const port = out.toString().match(/localhost:(\d+)/)[1];
   return async (type, params = {}, expected = 200) => {
     const res = await fetch("http://127.0.0.1:" + port + "/api", {
@@ -42,6 +47,60 @@ async function server(t) {
     return res.json();
   };
 }
+
+test("only the lobby host can change the room's prompt sets", async (t) => {
+  const post = await server(t);
+  const invalid = [
+    { sets: [] },
+    { sets: null },
+    { sets: "mix" },
+    { sets: [["mix"]] },
+    { sets: ["mix", "unknown"] },
+    { sets: ["mix", "mix"] },
+    { sets: ["mix"], excludeRed: 1 },
+  ];
+  for (const options of invalid)
+    await post("create", { name: "Anna", ...options }, 400);
+
+  const other = await post("create", { name: "Anna" });
+  assert.deepEqual(other.sets, ["base"]);
+  assert.equal(other.excludeRed, false);
+  const initial = { sets: ["base", "mix"], excludeRed: true };
+  const host = await post("create", { name: "Ben", ...initial });
+  const { code, token } = host;
+  const guest = await post("join", { code, name: "Clara", sets: ["kueche"] });
+  assert.deepEqual(guest.sets, initial.sets);
+  assert.equal(guest.excludeRed, true);
+  assert(!JSON.stringify(guest).includes("Planet"));
+
+  const lobby = { code, token, phase: "lobby", round: 0 };
+  const choice = { sets: ["fantasie"], excludeRed: false };
+  const poll = () => post("poll", { code, token: guest.token });
+  const before = await poll();
+  for (const options of invalid)
+    await post("sets", { ...lobby, ...options }, 400);
+  await post("sets", { ...lobby, ...choice, token: guest.token }, 400);
+  assert.deepEqual(await poll(), before);
+  const changed = await post("sets", { ...lobby, ...choice });
+  assert.deepEqual(changed.sets, choice.sets);
+  assert.equal(changed.excludeRed, false);
+  assert.deepEqual((await poll()).sets, choice.sets);
+
+  await post("join", { code, name: "Dani" });
+  const write = await post("start", { ...lobby, ...initial });
+  assert.equal(write.phase, "write");
+  assert.equal(write.deck, undefined);
+  const playing = { code, token, phase: "write", round: 1 };
+  await post("sets", { ...playing, ...initial }, 400);
+  const reset = await post("reset", playing);
+  assert.deepEqual(reset.sets, choice.sets);
+  assert.equal(reset.excludeRed, false);
+  const unchanged = await post("poll", {
+    code: other.code,
+    token: other.token,
+  });
+  assert.deepEqual(unchanged.sets, ["base"]);
+});
 
 test(
   "HTTP room gates optional recordings by membership, phase, word and round",

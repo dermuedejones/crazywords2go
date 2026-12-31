@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { join, act, view, tick } from "./game.js";
+import { join, act, view, tick, vowels, consonants } from "./game.js";
+
+test("the shared bag has the specified frequency of each letter", () => {
+  const frequency = (bag) => {
+    const counts = {};
+    for (const tile of bag) counts[tile] = (counts[tile] ?? 0) + 1;
+    return counts;
+  };
+  assert.deepEqual(frequency(vowels), {
+    A: 5, Ä: 2, E: 5, I: 3, O: 4, Ö: 2, U: 4, Ü: 2,
+  });
+  assert.deepEqual(frequency(consonants), {
+    B: 3, C: 3, D: 2, F: 3, G: 2, H: 3, J: 2, K: 2, L: 3, M: 3,
+    N: 3, P: 2, Q: 3, R: 3, S: 3, T: 3, V: 2, W: 2, X: 2, Y: 3, Z: 2,
+  });
+});
 
 for (let n = 3; n <= 8; n++)
   test(n + " players, six rounds", () => {
@@ -28,7 +43,7 @@ for (let n = 3; n <= 8; n++)
       for (const p of ps) {
         const s = view(r, p);
         assert.equal(s.tiles.length, 9);
-        assert.equal(s.tiles.filter((c) => "AEIOU".includes(c)).length, 3);
+        assert.equal(s.tiles.filter((c) => "AÄEIOÖUÜ".includes(c)).length, 3);
         assert(
           !s.cards &&
             s.players.every(
@@ -72,6 +87,63 @@ function game(debug = false) {
     );
   return { r, host, send };
 }
+
+test("players and bots can use umlauts, but only from their own tiles", () => {
+  const { r, host, send } = game(true);
+  send("start");
+  host.tiles = [..."ÄÖÜYBZCDL"];
+  r.players[1].tiles = [..."ÄÖÜYBZCDL"];
+  assert.throws(() => send("word", 0, { word: "ÄÄ" }));
+  assert.throws(() => send("word", 0, { word: "AE" }));
+  send("word", 0, { word: "BÄ ÖYÜ" });
+  tick(r, r.nextAt);
+  assert.equal(r.phase, "vote");
+  const players = view(r, host).players;
+  assert.equal(players[0].word, "BÄ ÖYÜ");
+  assert.equal(players[1].word, "YÄBÖZ");
+});
+
+test("the deck contains only the chosen sets, without duplicate prompts", () => {
+  function deck(sets, excludeRed = false) {
+    const { r, send } = game(true);
+    if (sets) send("sets", 0, { sets, excludeRed });
+    send("start");
+    const cards = new Set([...r.cards, ...r.deck]);
+    assert.equal(cards.size, r.cards.length + r.deck.length);
+    return cards;
+  }
+  const base = deck();
+  assert.equal(base.size, 127);
+  assert.deepEqual(base, deck(["base"]));
+  assert(base.has("Planet"));
+  assert(base.has("Italienische Weinsorte"));
+  const filtered = deck(["base"], true);
+  assert.equal(filtered.size, 105);
+  assert(!filtered.has("Italienische Weinsorte"));
+  assert([...filtered].every((card) => base.has(card)));
+
+  const samples = {
+    mix: "Ein Wecker für Tiefschläfer",
+    fantasie: "Passwort zur Schatzkammer",
+    weltraum: "Notruf aus einer fernen Galaxie",
+    kueche: "Ein Brötchen mit Geheimfach",
+  };
+  const ids = Object.keys(samples);
+  const extras = new Set();
+  for (const id of ids) {
+    const cards = deck([id]);
+    assert.equal(cards.size, id === "mix" ? 72 : 60);
+    assert(cards.has(samples[id]));
+    for (const card of cards) extras.add(card);
+  }
+  const all = deck(["base", ...ids]);
+  assert.equal(all.size, 379);
+  assert.deepEqual(all, new Set([...base, ...extras]));
+  assert.deepEqual(
+    deck(["base", ...ids], true),
+    new Set([...filtered, ...extras]),
+  );
+});
 
 test("profiles persist across rounds and bots take distinct free defaults", () => {
   const { r, host, send } = game(true);
@@ -355,12 +427,18 @@ test("solo debug waits for the host, protects hands and uses relaxed timing", ()
 for (const bots of [2, 7])
   test("automatic debug game with " + bots + " bots runs to completion", () => {
     const { r, host, send } = game(true);
+    const sets = ["weltraum"];
+    send("sets", 0, { sets, excludeRed: false });
     send("start", 0, { bots, auto: true });
     assert.equal(view(r, host).auto, true);
+    const seen = new Set();
     const n = r.players.length;
     for (let round = 1; round <= 6; round++) {
       assert.equal(r.phase, "write");
       assert.equal(r.round, round);
+      for (const card of r.cards) seen.add(card);
+      assert.equal(seen.size, round * (bots === 2 ? 6 : 8));
+      assert.equal(seen.size + r.deck.length, 60);
       tick(r, r.nextAt);
       assert.equal(r.phase, "vote");
       const started = r.nextAt;
@@ -381,4 +459,5 @@ for (const bots of [2, 7])
     assert.equal(r.nextAt, null);
     send("reset");
     assert.equal(view(r, host).auto, false);
+    assert.deepEqual(view(r, host).sets, sets);
   });

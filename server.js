@@ -5,6 +5,7 @@ import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import QR from "qrcode-svg";
 import { act, check, join, view, tick } from "./game.js";
+import { catalog, promptSettings } from "./sets/index.js";
 import { readClip, clipFlags, playback } from "./clips.js";
 import { photoForRoom } from "./profiles.js";
 import { handleUpdates, watchUpdates } from "./updater.js";
@@ -38,10 +39,17 @@ setInterval(() => {
     if (Date.now() - r.last > 7200000) rooms.delete(code);
 }, 60000).unref();
 const assets = new Map();
+// The picker needs the sizes, never the contents of the decks.
+assets.set("/set-catalog.js", [
+  `export default ${JSON.stringify(catalog)};`,
+  "text/javascript",
+]);
 for (const [url, file, mime] of [
   ["/", "public/index.html", "text/html"],
   ["/style.css", "public/style.css", "text/css"],
   ["/app.js", "public/app.js", "text/javascript"],
+  ["/set-picker.js", "public/set-picker.js", "text/javascript"],
+  ["/set-picker.css", "public/set-picker.css", "text/css"],
   ["/table.js", "public/table.js", "text/javascript"],
   ["/table.css", "public/table.css", "text/css"],
   ["/avatar.js", "public/avatar.js", "text/javascript"],
@@ -94,6 +102,7 @@ function api(a) {
       round: 0,
       last: Date.now(),
       debug: debug && a.debug === true,
+      ...promptSettings(a),
     };
     const p = join(r, a.name, a.avatar);
     rooms.set(code, r);

@@ -1,10 +1,12 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { defaultAvatar, readProfile } from "./profiles.js";
+import { promptSettings, promptsFor } from "./sets/index.js";
 
-const prompts = readFileSync(new URL("prompts.txt", import.meta.url), "utf8")
-  .trim()
-  .split(/\r?\n/);
+// One shared bag per round. Y is a consonant, Ä, Ö and Ü are vowels.
+export const vowels = "AAAAAÄÄEEEEEIIIOOOOÖÖUUUUÜÜ";
+export const consonants =
+  "BBBCCCDDFFFGGHHHJJKKLLLMMMNNNPPQQQRRRSSSTTTVVWWXXYYYZZ";
+
 function shuffle(items) {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
@@ -69,13 +71,11 @@ function deal(r, now) {
   r.phase = "write";
   r.cards = r.deck.splice(0, n <= 5 ? 6 : Math.max(n, 7));
   const ids = shuffle(r.cards.keys());
-  const vowels = shuffle("AAAAAAEEEEEEEEIIIIIOOOOUUUU");
-  const consonants = shuffle(
-    "BBCCDDDFFGGGHHHJKKKLLLMMMNNNNNPPQRRRRSSSSTTTTVWWXYZZR",
-  );
+  const vowelBag = shuffle(vowels);
+  const consonantBag = shuffle(consonants);
   for (const p of r.players) {
     p.answer = ids.pop();
-    p.tiles = shuffle([...vowels.splice(0, 3), ...consonants.splice(0, 6)]);
+    p.tiles = shuffle([...vowelBag.splice(0, 3), ...consonantBag.splice(0, 6)]);
     p.word = p.votes = p.clip = undefined;
   }
   r.nextAt = r.players.some((p) => p.bot) ? now + 600 : null;
@@ -134,10 +134,9 @@ function playBots(r, now) {
     if (!(p.bot || r.auto)) continue;
     const action = { phase: r.phase, round: r.round };
     if (r.phase === "write" && p.word === undefined) {
-      const vowels = p.tiles.filter((c) => "AEIOU".includes(c));
-      const consonants = p.tiles.filter((c) => !"AEIOU".includes(c));
-      const word =
-        consonants[0] + vowels[0] + consonants[1] + vowels[1] + consonants[2];
+      const [v1, v2] = p.tiles.filter((c) => vowels.includes(c));
+      const [c1, c2, c3] = p.tiles.filter((c) => consonants.includes(c));
+      const word = c1 + v1 + c2 + v2 + c3;
       act(r, p, { ...action, type: "word", word }, now);
     } else if (r.phase === "vote" && !p.votes) {
       const ids = shuffle(r.cards.keys()).filter((id) => id !== p.answer);
@@ -171,12 +170,18 @@ export function act(r, p, a, now = Date.now()) {
   check(a.phase === r.phase && a.round === r.round);
   if (a.type === "leave" && r.phase === "lobby") {
     all.splice(i, 1);
+  } else if (a.type === "sets" && r.phase === "lobby" && i === 0) {
+    check(a.sets !== undefined, "Wähle mindestens ein Aufgabenset.");
+    Object.assign(r, promptSettings(a));
   } else if (a.type === "start" && r.phase === "lobby" && i === 0) {
     configure(r, a);
-    r.deck = shuffle(prompts);
+    r.deck = shuffle(promptsFor(r));
     deal(r, now);
   } else if (a.type === "word" && r.phase === "write" && p.word === undefined) {
-    check(typeof a.word === "string" && /^[A-Z]?( ?[A-Z]){0,9}$/.test(a.word));
+    check(
+      typeof a.word === "string" &&
+        /^(?:[A-ZÄÖÜ](?: ?[A-ZÄÖÜ]){0,8})?$/.test(a.word),
+    );
     const bag = p.tiles.slice();
     for (const c of a.word.replaceAll(" ", "")) {
       check(bag.includes(c), "Dieser Buchstabe fehlt.");
@@ -254,6 +259,10 @@ export function view(r, p) {
         : undefined,
     })),
   };
+  if (phase === "lobby") {
+    s.sets = r.sets ?? ["base"];
+    s.excludeRed = r.excludeRed ?? false;
+  }
   if (phase === "write")
     Object.assign(s, {
       prompt: r.cards[p.answer],

@@ -2,6 +2,24 @@
 
 Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen spielen im Browser auf ihrem eigenen Gerät.
 
+## Aufgabensets
+
+Tippe unter deinem Namen auf **Aufgabensets**, bevor du **Raum erstellen** oder **Testspiel mit Bots** wählst. Das **Basisset** ist vorausgewählt. Du kannst es abwählen, jedes Set einzeln spielen oder mehrere mischen. Tippe auf **Karten übernehmen**, um die Auswahl zu speichern.
+
+| Set | Karten | Beispiel |
+| --- | ---: | --- |
+| Basisset | 127 | Polnischer Kraftausdruck |
+| Bunter Mix | 72 | Ein Wecker für Tiefschläfer |
+| Zauberwelt | 60 | Das Flüstern eines magischen Spiegels |
+| Weltraum | 60 | Ein Taxi zum Saturn |
+| Küchenchaos | 60 | Name für einen zahmen Sauerteig |
+
+Das Basisset enthält die bisher erfassten 127 von 168 Karten. Die Anleitung empfiehlt, bei einer Partie mit Kindern die rot unterstrichenen Aufgaben auszusortieren. Mit **Rote Karten auslassen** entfallen die 22 anhand der Fotos als rot eingestuften Aufgaben. Im Basisset bleiben dann 105 Karten. Einzelne Linien waren auf den Fotos blass.
+
+Alle im Raum sehen in der Lobby die gewählten Sets. Nur die Spielleitung kann die Auswahl bis zum Start ändern. Der Server mischt die ausgewählten Karten für alle sechs Runden und zieht jede Aufgabe höchstens einmal. **Neue Partie** behält die Auswahl im Raum bei und mischt neu.
+
+Jede Runde erhält jede Person drei Vokale und sechs Konsonanten. Ä, Ö und Ü zählen als eigene Vokale, Y als Konsonant. Die verwendete Verteilung ergibt 81 Plättchen mit 27 Vokalen und 54 Konsonanten.
+
 ## Tischansicht und Profilbild
 
 Über **Tisch** oben wechselst du jederzeit zwischen der klassischen Kartenansicht und dem gemeinsamen Spieltisch. Die Auswahl gilt nur für deinen Browser. Du sitzt immer unten. Am Tisch zeigen **…** und **✓**, wer noch überlegt und wer fertig ist. Bei der Auflösung erscheinen die Tipps nacheinander an den Plätzen. Der gelbe Ring markiert die Person, deren Wort gerade dran ist.
@@ -116,7 +134,7 @@ The global command checks for updates on startup and uses npm to update itself. 
 ## Play with friends
 
 1. Open the **server's network address** on every device, including the host. For example, use `http://192.168.1.23:3000` on a trusted Wi-Fi network. Allow incoming connections on that port. A localhost link only works on the server computer.
-2. Enter a name, choose **Raum erstellen** and share the QR code, invitation link or five-letter code. The first player hosts the game. Keep your browser tab open. Refreshing it restores the session.
+2. Enter a name, select one or more decks under **Aufgabensets**, choose **Raum erstellen** and share the QR code, invitation link or five-letter code. The first player hosts the game. Keep your browser tab open. Refreshing it restores the session.
 3. Pick letters for your secret prompt. Optionally select **Aussprache aufnehmen** to record up to five seconds out of earshot. Preview or delete the clip before submitting. **Noch am Erfinden** and **Noch am Tippen** list the players who still need to submit.
 4. Before starting, choose the reveal pace under **Auflösung**. After everyone votes, the default shows the word for ten seconds, each new guess for five seconds and the solution for ten seconds. The host can pause, resume or step forward. Tap **Aussprache anhören** during the reveal or replay clips on the scoreboard. The host starts the next round from there.
 5. The highest score after six rounds wins. Ties are shared. Open **Spielregeln** for the full German instructions.
@@ -155,4 +173,6 @@ Die Auswahl gilt für normale Partien und Testspiele mit echten Spielern. Im man
 
 Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install. From a clean main branch, run `npm version patch` and `git push origin main --follow-tags` for the next patch release. Alternatively, push a commit whose entire message is `Release v1.2.0` (substitute the actual package version) to main. Either that commit or a matching v-prefixed tag publishes the portable ZIP, npm archives and SHA256SUMS for the versioned tgz after the Linux and Windows tests pass.
 
-This unofficial adaptation follows the 2020 Krazy Wordz rules by Dirk Baumann, Thomas Odenhoven and Matthias Schmitt. It uses 72 original family-friendly prompts and an approximate letter distribution with 27 vowels and 53 consonants. Players judge creativity and forbidden words themselves.
+This unofficial adaptation follows the 2020 Krazy Wordz rules by Dirk Baumann, Thomas Odenhoven and Matthias Schmitt. The base prompts were transcribed from the supplied card photos. The other four sets contain original prompts. Players judge creativity and forbidden words themselves.
+
+Decks use UTF-8 text with one prompt per line. A leading `* ` marks a red underline. The original 72 prompts in `prompts.txt` form **Bunter Mix**. The other sets live in `sets/`. Every set needs at least 48 unmarked cards for six rounds with eight players. Prompts must be unique across sets.

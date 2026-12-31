@@ -14,6 +14,7 @@ import {
   saveProfile,
 } from "./profile.js";
 import { tableHTML, arrangeSeats } from "./table.js";
+import { setSummary, pickSets } from "./set-picker.js";
 
 const $ = (q) => document.querySelector(q),
   main = $("main");
@@ -59,6 +60,7 @@ $("#close").onclick = () => $("#rules").close();
 const layoutKey = "crazywords.table";
 let table = false;
 let profile = loadProfile();
+let newRoom = { sets: ["base"], excludeRed: false };
 try {
   table = localStorage.getItem(layoutKey) === "on";
 } catch {
@@ -132,7 +134,7 @@ function home(name = profile.name) {
   <form class="card">
   <button type="button" id="edit-avatar"></button>
   <label for="name">Dein Name</label><div class="input">${icon("user")}<input id="name" maxlength="18" placeholder="Spitzname eingeben" required autocomplete="nickname" value="${esc(name)}"></div>
-  ${joining ? `<label for="code">Raumcode</label><div class="input"><input id="code" maxlength="5" required pattern="[a-zA-Z]{5}" placeholder="ABCDE" value="${esc(code)}"></div>` : ""}
+  ${joining ? `<label for="code">Raumcode</label><div class="input"><input id="code" maxlength="5" required pattern="[a-zA-Z]{5}" placeholder="ABCDE" value="${esc(code)}"></div>` : setSummary(newRoom)}
   <button class="primary">${icon(joining ? "login" : "plus")}${joining ? "Raum beitreten" : "Raum erstellen"}</button>
   <div class="divider">oder</div>
   <button type="button" id="toggle">${icon(joining ? "plus" : "login")}${joining ? "Raum erstellen" : "Raum beitreten"}</button>
@@ -169,7 +171,7 @@ function home(name = profile.name) {
     home(name);
     $(joining ? "#code" : "#name").focus();
   };
-  $("form").onsubmit = (e) => {
+  $("main form").onsubmit = (e) => {
     e.preventDefault();
     if (joining) code = $("#code").value.toUpperCase();
     send(joining ? "join" : "create", { name: $("#name").value.trim() });
@@ -198,6 +200,7 @@ async function send(type, data = {}) {
   try {
     const s = await request({
       type,
+      ...(type === "create" ? newRoom : {}),
       avatar: type === "create" || type === "join" ? profile.avatar : undefined,
       round: state?.round,
       phase: state?.phase,
@@ -319,7 +322,7 @@ function reveal(s, previous) {
       <span class="who" title="${esc(player.name)}">${player === players[s.me] ? "Du" : esc(player.name)}</span>
       ${
         guess
-          ? `<span class="number">${guess.id + 1}</span><span>${s.cards[guess.id]}</span>${mark}`
+          ? `<span class="number">${guess.id + 1}</span><span>${esc(s.cards[guess.id])}</span>${mark}`
           : '<span class="covered" aria-label="Tipp verdeckt">?</span>'
       }
     </li>`;
@@ -347,7 +350,7 @@ function reveal(s, previous) {
   </div>
   <div role="status" class="answer${solved ? " solved" : ""}${solved && changed ? " pop" : ""}">
     <span class="number">${solved ? solution + 1 : "?"}</span>
-    <div>${solved ? `<small>Lösung</small>${s.cards[solution]}` : "Welche Aufgabe passt?"}</div>
+    <div>${solved ? `<small>Lösung</small>${esc(s.cards[solution])}` : "Welche Aufgabe passt?"}</div>
   </div>`;
   return `${table ? (creator.hasClip ? '<div id="voice"></div>' : "") : wordCard}
   <div class="transport">
@@ -446,6 +449,7 @@ function lobby(s) {
     <h3>Mitspieler · ${n}/8</h3>
     ${players.map((p, i) => `<div class="row player">${avatarHTML(p.avatar)}<span>${esc(p.name)}${i === me ? " (du)" : ""}</span>${i === 0 ? "<small>Spielleitung</small>" : ""}</div>`).join("")}`
     }`;
+  html += setSummary(s, me === 0);
   if (me === 0) {
     if (debug) {
       html += `<label class="row">Bots<select id="bots">${Array.from(
@@ -494,7 +498,7 @@ function render(previous) {
   } else if (s.auto && ["write", "vote"].includes(phase)) {
     html = `<h2>${phase === "write" ? "Wörter erfinden" : "Tipps abgeben"}</h2>${waiting}`;
   } else if (phase === "write") {
-    html = `<h3>Deine geheime Aufgabe</h3><h2>${s.prompt}</h2>`;
+    html = `<h3>Deine geheime Aufgabe</h3><h2>${esc(s.prompt)}</h2>`;
     if (s.word !== undefined)
       html += `<h2 class="yellow">${word(s)}</h2>Wort abgegeben!${waiting}`;
     else
@@ -507,7 +511,7 @@ function render(previous) {
       s.cards
         .map(
           (c, i) =>
-            `<div class="prompt"><b>${i + 1}</b>${c}${i === s.answer ? " (du)" : ""}</div>`,
+            `<div class="prompt"><b>${i + 1}</b>${esc(c)}${i === s.answer ? " (du)" : ""}</div>`,
         )
         .join("");
     html += s.votes
@@ -575,7 +579,17 @@ main.onchange = (e) => {
 };
 main.onclick = async (e) => {
   const b = e.target.closest("button");
-  if (!b || !state || busy || b.closest("#voice")) return;
+  if (!b || busy || b.closest("#voice")) return;
+  if (b.dataset.action === "sets") {
+    pickSets(state ?? newRoom, (selection) => {
+      if (state) return send("sets", selection);
+      newRoom = selection;
+      b.outerHTML = setSummary(newRoom);
+      main.querySelector('[data-action="sets"]').focus({ preventScroll: true });
+    });
+    return;
+  }
+  if (!state) return;
   if (b.hasAttribute("data-replay")) return replay(b);
   const a = b.dataset.action;
   if (a === "profile") return editProfile();

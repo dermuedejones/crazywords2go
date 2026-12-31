@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/sound.css" />
   <link rel="stylesheet" href="/avatar.css" />
   <link rel="stylesheet" href="/table.css" />
+  <link rel="stylesheet" href="/set-picker.css" />
   <header>
     <div class="brand">
       <img src="/logo.svg" alt="Crazy Words 2 Go" /><span aria-hidden="true"
@@ -36,9 +37,31 @@
   </header>
   <main></main>
   <div id="toast" role="status"></div>
+  <dialog id="set-picker" aria-labelledby="set-title">
+    <form>
+      <div class="set-heading">
+        <h2 id="set-title">Aufgabensets</h2>
+        <button type="button" class="set-close" aria-label="Schließen">×</button>
+      </div>
+      <div class="set-intro">
+        Wähle ein Set oder mische mehrere.
+        <button type="button" id="all-sets">Alle wählen</button>
+      </div>
+      <div class="set-list"></div>
+      <div class="set-footer">
+        <label id="red-option">
+          <input type="checkbox" name="excludeRed" />
+          <span>Rote Karten auslassen<small></small></span>
+        </label>
+        <button class="primary" type="submit" aria-live="polite"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="rules">
     <button id="close" aria-label="Schließen">×</button>
     <h2>So geht’s</h2>
+    Unter „Aufgabensets“ kann die Spielleitung vor dem Start mehrere Sets
+    mischen und die rot unterstrichenen Aufgaben für Erwachsene weglassen.
     <h3>1 · Erfinden</h3>
     Lege mit deinen neun Buchstaben ein Fantasiewort zu deiner geheimen Aufgabe.
     Auch Lücken oder gar keine Buchstaben sind erlaubt. Keine echten Wörter,
