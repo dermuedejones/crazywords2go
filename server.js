@@ -45,6 +45,7 @@ for (const [url, file, mime] of [
   ["/table.js", "public/table.js", "text/javascript"],
   ["/table.css", "public/table.css", "text/css"],
   ["/avatar.js", "public/avatar.js", "text/javascript"],
+  ["/profile.js", "public/profile.js", "text/javascript"],
   ["/avatar.css", "public/avatar.css", "text/css"],
   ["/sound.css", "public/sound.css", "text/css"],
   ["/sound.js", "public/sound.js", "text/javascript"],

@@ -1,3 +1,16 @@
+#forget-profile {
+  width: fit-content;
+  margin: 14px auto 0;
+  padding: 8px 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#forget-profile[hidden] {
+  display: none;
+}
+#forget-profile:not([hidden]) + footer {
+  margin-top: 12px;
+}
 .avatar {
   display: inline-grid;
   place-items: center;

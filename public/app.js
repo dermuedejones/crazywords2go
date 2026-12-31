@@ -3,10 +3,16 @@ import { getClip, mountVoice } from "./voice.js";
 import {
   avatarHTML,
   openAvatar,
-  preferredAvatar,
   refreshAvatars,
   setupAvatars,
 } from "./avatar.js";
+import {
+  clearProfile,
+  loadProfile,
+  profileKey,
+  roomToken,
+  saveProfile,
+} from "./profile.js";
 import { tableHTML, arrangeSeats } from "./table.js";
 
 const $ = (q) => document.querySelector(q),
@@ -31,7 +37,7 @@ const icons = {
 const icon = (k) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
 let code = new URLSearchParams(location.search).get("room") || "",
-  token = sessionStorage[code] || "";
+  token = roomToken(code);
 let polling = false,
   state,
   joining = !!code,
@@ -51,8 +57,8 @@ $("#help").onclick = () => $("#rules").showModal();
 $("#close").onclick = () => $("#rules").close();
 
 const layoutKey = "crazywords.table";
-let table = false,
-  profile = preferredAvatar();
+let table = false;
+let profile = loadProfile();
 try {
   table = localStorage.getItem(layoutKey) === "on";
 } catch {
@@ -78,19 +84,43 @@ $("#layout").onclick = () => {
     );
 };
 function editProfile() {
-  openAvatar(state ? state.players[state.me].avatar : profile);
+  openAvatar(state ? state.players[state.me].avatar : profile.avatar);
 }
+function remember(name, avatar) {
+  profile = { name, avatar };
+  if (!saveProfile(profile)) {
+    notice("Dein Browser konnte das Profil nicht dauerhaft speichern.");
+  }
+}
+function showProfile() {
+  $("#edit-avatar").innerHTML = avatarHTML(profile.avatar) + "Avatar ändern";
+  $("#forget-profile").hidden = !profile.name && !profile.avatar;
+}
+// Don't re-submit a photo deleted in another tab. Leave active rooms alone.
+window.addEventListener("storage", (event) => {
+  if (state || busy || (event.key !== profileKey && event.key !== null)) return;
+  const input = $("#name");
+  if (!input) return;
+  const previous = profile.name;
+  profile = event.newValue ? loadProfile() : { name: "" };
+  if (input.value === previous) input.value = profile.name;
+  showProfile();
+});
 $("#profile").onclick = editProfile;
 setupAvatars({
   request,
   async save(avatar) {
-    if (state) return Boolean(await send("profile", { avatar }));
-    profile = avatar;
-    $("#edit-avatar").innerHTML = avatarHTML(profile) + "Avatar ändern";
+    if (state) {
+      if (!(await send("profile", { avatar }))) return false;
+      remember(state.players[state.me].name, avatar);
+    } else {
+      remember($("#name").value.trim(), avatar);
+      showProfile();
+    }
     return true;
   },
 });
-function home() {
+function home(name = profile.name) {
   document.body.className = "home";
   main.innerHTML = `<section class="hero" aria-label="Crazy Words 2 Go">
   <div class="title">CRAZY<br><span>WORDS</span><i>2 GO</i></div>
@@ -100,16 +130,32 @@ function home() {
   <path d="M111 37l-9-18m-4 32L76 40m339 27 18-21m-9 35 31-9M51 137q-10 33 12 15t7 10q-8 16 11 8" fill="none"/>
   </svg></section>
   <form class="card">
-  <button type="button" id="edit-avatar">${avatarHTML(profile ?? { animal: 0, color: 0, accessory: 0 })}Avatar ändern</button>
-  <label for="name">Dein Name</label><div class="input">${icon("user")}<input id="name" maxlength="18" placeholder="Spitzname eingeben" required autocomplete="nickname" value="${esc(sessionStorage.nick || "")}"></div>
+  <button type="button" id="edit-avatar"></button>
+  <label for="name">Dein Name</label><div class="input">${icon("user")}<input id="name" maxlength="18" placeholder="Spitzname eingeben" required autocomplete="nickname" value="${esc(name)}"></div>
   ${joining ? `<label for="code">Raumcode</label><div class="input"><input id="code" maxlength="5" required pattern="[a-zA-Z]{5}" placeholder="ABCDE" value="${esc(code)}"></div>` : ""}
   <button class="primary">${icon(joining ? "login" : "plus")}${joining ? "Raum beitreten" : "Raum erstellen"}</button>
   <div class="divider">oder</div>
   <button type="button" id="toggle">${icon(joining ? "plus" : "login")}${joining ? "Raum erstellen" : "Raum beitreten"}</button>
   </form>
+  <button type="button" class="link" id="forget-profile" hidden>Profil löschen</button>
   <footer>${icon("group")} 3–8 Spieler <small>•</small> ${icon("clock")} 6 Runden</footer>
   ${debugEnabled ? '<button id="test">Testspiel mit Bots</button>' : ""}`;
+  showProfile();
   $("#edit-avatar").onclick = editProfile;
+  $("#forget-profile").onclick = () => {
+    if (
+      busy ||
+      !confirm("Name, Avatar und Profilfoto in diesem Browser löschen?")
+    )
+      return;
+    if (!clearProfile())
+      return notice("Dein Browser konnte das Profil nicht löschen.");
+    profile = { name: "" };
+    $("#name").value = "";
+    showProfile();
+    $("#name").focus();
+    notice("Profil in diesem Browser gelöscht.");
+  };
   if (debugEnabled)
     $("#test").onclick = () => {
       send("create", {
@@ -118,20 +164,19 @@ function home() {
       });
     };
   $("#toggle").onclick = () => {
-    sessionStorage.nick = $("#name").value;
+    const name = $("#name").value;
     joining = !joining;
-    home();
+    home(name);
     $(joining ? "#code" : "#name").focus();
   };
   $("form").onsubmit = (e) => {
     e.preventDefault();
-    sessionStorage.nick = $("#name").value.trim();
     if (joining) code = $("#code").value.toUpperCase();
-    send(joining ? "join" : "create", { name: sessionStorage.nick });
+    send(joining ? "join" : "create", { name: $("#name").value.trim() });
   };
 }
 function exit() {
-  sessionStorage.removeItem(code);
+  roomToken(code, null);
   location.replace("/");
 }
 async function request(data) {
@@ -153,7 +198,7 @@ async function send(type, data = {}) {
   try {
     const s = await request({
       type,
-      avatar: type === "create" || type === "join" ? profile : undefined,
+      avatar: type === "create" || type === "join" ? profile.avatar : undefined,
       round: state?.round,
       phase: state?.phase,
       step: state?.step,
@@ -166,10 +211,11 @@ async function send(type, data = {}) {
     }
     if (type === "leave") return exit();
     if (s.token) {
-      profile = undefined;
+      const me = s.players[s.me];
+      remember(me.name, profile.avatar ?? me.avatar);
       token = s.token;
       code = s.code;
-      sessionStorage[code] = token;
+      roomToken(code, token);
       history.replaceState(null, "", "/?room=" + code);
       delete s.token;
     }

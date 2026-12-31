@@ -8,7 +8,13 @@ Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen 
 
 Wähle vor dem Beitritt **Avatar ändern** oder tippe später auf dein Bild oben oder an deinem Platz. Kombiniere acht Tiere und acht Hintergrundfarben mit Krone, Brille oder Schleife. Mit **Foto wählen** kannst du auch ein eigenes Bild verwenden. Nach **Speichern** sehen alle im Raum deine Änderung. Mit **Foto entfernen** und **Speichern** wechselst du zurück zum Tier.
 
-Der Browser merkt sich Tischansicht und Tiergestaltung. Bei einem Foto (JPEG, PNG, WebP oder AVIF bis 10 MB) überträgt er nur einen mittigen Ausschnitt mit 160 × 160 Pixeln. Der Server hält ihn im Arbeitsspeicher, bis du das Foto ersetzt oder entfernst, den Raum über **Raum verlassen** verlässt oder der Raum gelöscht wird. Für eine neue Partie im selben Raum bleibt das Bild erhalten.
+### Dein Profil im Browser
+
+Beim Erstellen oder Betreten eines Raums merkt sich der Browser deinen Namen und deinen Avatar samt Profilfoto. Änderungen über **Speichern** übernimmt er sofort. Bei deinem nächsten Besuch ist dein Profil schon ausgefüllt, auch wenn du den Browser zwischendurch geschlossen hast. Über **Profil löschen** auf der Startseite entfernst du es aus diesem Browser. Tischansicht und Ton bleiben separat gespeichert.
+
+Öffne das Spiel dafür immer im selben Browser unter derselben Adresse. Zum Beispiel haben `http://raspberrypi.local:3000` und die IP-Adresse des Pi jeweils eigene Profile. Das Löschen der Websitedaten oder Schließen eines privaten Browserfensters kann das Profil entfernen. Der Zugang zu einer laufenden Partie bleibt an die Sitzung im jeweiligen Tab gebunden.
+
+Bei einem Foto (JPEG, PNG, WebP oder AVIF bis 10 MB) speichert und überträgt dein Browser nur einen mittigen Ausschnitt von 160 × 160 Pixeln. Alle im jeweiligen Raum sehen das Bild. Der Server hält es im Arbeitsspeicher, bis du das Foto ersetzt oder entfernst, den Raum über **Raum verlassen** verlässt oder der Raum gelöscht wird.
 
 ## Schnellstart mit einem Befehl
 

@@ -82,23 +82,20 @@ function settings(value) {
   };
 }
 
-// Only small animal preferences persist. Photos are kept in memory for this room.
-const key = "cw-avatar";
-let preferred;
-try {
-  const stored = JSON.parse(localStorage.getItem(key));
-  if (stored) preferred = settings(stored);
-} catch {}
-export function preferredAvatar() {
-  return preferred;
-}
-
 const photos = new Map();
 const validPhoto = (value) =>
   typeof value === "string" &&
   value.length < 87500 &&
   /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value);
 const validId = (id) => typeof id === "string" && /^[\da-f-]{36}$/i.test(id);
+
+// A room's photoId is temporary. Keep only the local crop and editable parts.
+export function localAvatar(value) {
+  if (!value || typeof value !== "object") return;
+  const avatar = settings(value);
+  if (validPhoto(value.photo)) avatar.photo = value.photo;
+  return avatar;
+}
 
 export function avatarHTML(avatar) {
   const style = settings(avatar);
@@ -242,7 +239,7 @@ export function setupAvatars(callbacks) {
       ${choices("color", "Hintergrund", colors)}
       ${choices("accessory", "Extra", accessories)}
     </div>
-    <small>Alle im Raum sehen deinen Avatar oder einen quadratischen Fotoausschnitt.</small>
+    <small>Dein Browser merkt sich den Avatar oder den Fotoausschnitt. Alle im Spielraum sehen dein Bild.</small>
     <div role="alert" id="av-error"></div>
     <button id="av-save" class="primary">Speichern</button>`;
   document.body.append(dialog);
@@ -294,10 +291,6 @@ export function setupAvatars(callbacks) {
     field("save").disabled = true;
     try {
       if (!(await save(avatar))) throw new Error();
-      preferred = settings(avatar);
-      try {
-        localStorage.setItem(key, JSON.stringify(preferred));
-      } catch {}
       dialog.close();
     } catch {
       field("error").textContent =
@@ -309,7 +302,7 @@ export function setupAvatars(callbacks) {
   };
 }
 
-export async function openAvatar(avatar = preferred) {
+export async function openAvatar(avatar) {
   if (dialog.open) return;
   const current = settings(avatar);
   draft = current;
