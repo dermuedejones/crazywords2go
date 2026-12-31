@@ -2,6 +2,14 @@
 
 Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen spielen im Browser auf ihrem eigenen Gerät.
 
+## Tischansicht und Profilbild
+
+Über **Tisch** oben wechselst du jederzeit zwischen der klassischen Kartenansicht und dem gemeinsamen Spieltisch. Die Auswahl gilt nur für deinen Browser. Du sitzt immer unten. Am Tisch zeigen **…** und **✓**, wer noch überlegt und wer fertig ist. Bei der Auflösung erscheinen die Tipps nacheinander an den Plätzen. Der gelbe Ring markiert die Person, deren Wort gerade dran ist.
+
+Wähle vor dem Beitritt **Avatar ändern** oder tippe später auf dein Bild oben oder an deinem Platz. Kombiniere acht Tiere und acht Hintergrundfarben mit Krone, Brille oder Schleife. Mit **Foto wählen** kannst du auch ein eigenes Bild verwenden. Nach **Speichern** sehen alle im Raum deine Änderung. Mit **Foto entfernen** und **Speichern** wechselst du zurück zum Tier.
+
+Der Browser merkt sich Tischansicht und Tiergestaltung. Bei einem Foto (JPEG, PNG, WebP oder AVIF bis 10 MB) überträgt er nur einen mittigen Ausschnitt mit 160 × 160 Pixeln. Der Server hält ihn im Arbeitsspeicher, bis du das Foto ersetzt oder entfernst, den Raum über **Raum verlassen** verlässt oder der Raum gelöscht wird. Für eine neue Partie im selben Raum bleibt das Bild erhalten.
+
 ## Schnellstart mit einem Befehl
 
 Öffne ein Terminal in einem **leeren, beschreibbaren Ordner**. Der passende Einzeiler lädt die aktuelle ZIP herunter, entpackt sie und startet den Server. Du brauchst Node.js ab Version 22 oder [fnm](https://github.com/Schniz/fnm) zum Einrichten von Node.js 24.
@@ -19,6 +27,31 @@ curl -fL https://github.com/dermuedejones/crazywords2go/releases/latest/download
 ```
 
 Öffne danach [http://localhost:3000](http://localhost:3000). Für spätere Starts reicht im selben Ordner `.\CrazyWords2Go\Start.ps1` oder `bash ./CrazyWords2Go/start.sh`. Das Spiel prüft beim Start selbst auf Updates.
+
+## Raspberry Pi als dauerhafter Spielserver
+
+Führe diesen Befehl auf dem Pi aus, zum Beispiel per SSH. Du brauchst Raspberry Pi OS mit systemd (empfohlen ab Bookworm), `curl`, Internet und `sudo`. Beende vorher einen eventuell schon laufenden Spielserver auf Port 3000.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dermuedejones/crazywords2go/main/scripts/install-raspberry-pi.sh -o install-raspberry-pi.sh && sudo bash ./install-raspberry-pi.sh
+```
+
+Der [Installer](scripts/install-raspberry-pi.sh) prüft die heruntergeladene Release-ZIP mit SHA-256 und startet `crazywords2go.service` unter einem eigenen Benutzer. Öffne auf allen Geräten im selben WLAN die angezeigte Adresse, zum Beispiel `http://192.168.1.23:3000`. Bei einem Pi mit dem Standardnamen und funktionierendem mDNS geht auch [raspberrypi.local:3000](http://raspberrypi.local:3000). Du kannst das Terminal danach schließen.
+
+- **Autostart und Updates** — systemd startet den Server beim Booten und nach einem Absturz. Das Spiel prüft beim Start und danach stündlich bei leerem Server auf GitHub-Updates. Bei einem Netzwerkausfall startet die installierte Version.
+- **Node.js** — Der Dienst nutzt systemweit installiertes Node.js ab Version 22. Sonst lädt der Installer die geprüfte Node.js-Binärdatei nach `/opt/crazywords2go/bin/node` (64 Bit mit Node 24, 32 Bit ab ARMv7 mit Node 22). Es sind weder npm noch fnm oder ein GitHub-Login erforderlich. Die Spielupdates aktualisieren Node.js selbst nicht.
+- **Eigene ZIP** — Ab v1.3.0 liegt der Installer auch in der ZIP. Nach dem Entpacken kannst du mit `sudo bash ./CrazyWords2Go/install-raspberry-pi.sh ./CrazyWords2Go.zip` die lokale Release-ZIP für die Erstinstallation verwenden. Ein erneuter Aufruf behält das Spiel in `/var/lib/crazywords2go/CrazyWords2Go`, deine Einstellungen und einen laufenden Server bei.
+
+### Dienst verwalten
+
+```bash
+sudo systemctl status crazywords2go        # Status prüfen
+sudo journalctl -u crazywords2go -n 30 -f  # Adressen und laufende Meldungen anzeigen
+sudo systemctl disable --now crazywords2go # Stoppen und Autostart ausschalten
+sudo systemctl enable --now crazywords2go  # Wieder einschalten
+```
+
+Für einen anderen Port oder den Testmodus öffne mit `sudo nano /etc/default/crazywords2go` die Einstellungen. Standardmäßig stehen dort `PORT=3000` und `OPTIONS="--auto-update"`. Für Testspiele mit Bots und weiteren Geräten setze `OPTIONS="--auto-update --debug"`. Übernimm Änderungen mit `sudo systemctl restart crazywords2go`, sobald alle Partien beendet sind. Ein Neustart löscht offene Räume und Aufnahmen.
 
 ## ZIP manuell entpacken und starten
 

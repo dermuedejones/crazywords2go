@@ -73,6 +73,34 @@ function game(debug = false) {
   return { r, host, send };
 }
 
+test("profiles persist across rounds and bots take distinct free defaults", () => {
+  const { r, host, send } = game(true);
+  const avatar = { animal: 7, color: 2, accessory: 3 };
+  for (const invalid of [
+    { animal: 8 },
+    { color: -1 },
+    { animal: "1" },
+    { accessory: 4 },
+    { accessory: 1.1 },
+    { photoId: "abc" },
+  ])
+    assert.throws(() => join(r, "Guest", { ...avatar, ...invalid }));
+  assert.equal(r.players.length, 1);
+  send("profile", 0, { avatar });
+  send("start", 0, { bots: 7 });
+  const players = view(r, host).players;
+  assert.equal(new Set(players.map((p) => p.avatar.animal)).size, 8);
+  assert.equal(new Set(players.map((p) => p.avatar.color)).size, 8);
+  assert.deepEqual(players[0].avatar, avatar);
+  const changed = { ...avatar, animal: 0 };
+  send("profile", 0, { avatar: changed, phase: "lobby", round: 0 });
+  assert.deepEqual(view(r, host).players[0].avatar, changed);
+  assert.equal(r.phase, "write");
+  assert.equal(host.word, undefined);
+  send("reset");
+  assert.deepEqual(view(r, host).players[0].avatar, changed);
+});
+
 function revealing(pace) {
   const { r, host, send } = game();
   join(r, "P2");

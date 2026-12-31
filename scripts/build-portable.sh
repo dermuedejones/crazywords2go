@@ -8,6 +8,7 @@ trap 'rm -rf "$staging"' EXIT
 destination="$staging/CrazyWords2Go"
 mkdir -p "$destination/app"
 cp "$(dirname -- "$0")"/../portable/* "$destination/"
+cp "$(dirname -- "$0")/install-raspberry-pi.sh" "$destination/"
 for cmd in "$destination"/*.cmd; do
   awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$cmd" > "$staging/batch"
   mv "$staging/batch" "$cmd"

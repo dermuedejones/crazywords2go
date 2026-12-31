@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { defaultAvatar, readProfile } from "./profiles.js";
 
 const prompts = readFileSync(new URL("prompts.txt", import.meta.url), "utf8")
   .trim()
@@ -15,10 +16,10 @@ function shuffle(items) {
 export function check(ok, msg = "Aktion nicht möglich. Bitte aktualisieren.") {
   if (!ok) throw new Error(msg);
 }
-function newPlayer(name) {
-  return { name, token: randomUUID(), score: 0 };
+function newPlayer(room, name, avatar = defaultAvatar(room.players)) {
+  return { name, token: randomUUID(), score: 0, ...readProfile(avatar) };
 }
-export function join(room, name) {
+export function join(room, name, avatar) {
   check(room.phase === "lobby", "Spiel läuft bereits.");
   check(room.players.length < 8, "Raum ist voll.");
   check(
@@ -30,7 +31,7 @@ export function join(room, name) {
     !room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()),
     "Name schon vergeben.",
   );
-  const player = newPlayer(name);
+  const player = newPlayer(room, name, avatar);
   room.players.push(player);
   return player;
 }
@@ -59,7 +60,7 @@ function configure(r, settings) {
   for (let i = 1; r.players.length < humans + bots; i++) {
     const name = "Bot " + i;
     if (!r.players.some((p) => p.name.toLowerCase() === name.toLowerCase()))
-      r.players.push({ ...newPlayer(name), bot: true });
+      r.players.push({ ...newPlayer(r, name), bot: true });
   }
 }
 function deal(r, now) {
@@ -161,7 +162,13 @@ export function act(r, p, a, now = Date.now()) {
   const all = r.players,
     n = all.length,
     i = all.indexOf(p);
-  check(i >= 0 && a.phase === r.phase && a.round === r.round);
+  check(i >= 0);
+  // An edit can span a phase change without affecting the current round.
+  if (a.type === "profile") {
+    Object.assign(p, readProfile(a.avatar));
+    return;
+  }
+  check(a.phase === r.phase && a.round === r.round);
   if (a.type === "leave" && r.phase === "lobby") {
     all.splice(i, 1);
   } else if (a.type === "start" && r.phase === "lobby" && i === 0) {
@@ -238,6 +245,7 @@ export function view(r, p) {
     pace: r.pace ?? "relaxed",
     players: players.map((x) => ({
       name: x.name,
+      avatar: x.avatar,
       bot: !!x.bot,
       score: x.score,
       ready: phase === "write" ? x.word !== undefined : !!x.votes,

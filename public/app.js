@@ -1,5 +1,13 @@
 import { playReveal } from "./sound.js";
 import { getClip, mountVoice } from "./voice.js";
+import {
+  avatarHTML,
+  openAvatar,
+  preferredAvatar,
+  refreshAvatars,
+  setupAvatars,
+} from "./avatar.js";
+import { tableHTML, arrangeSeats } from "./table.js";
 
 const $ = (q) => document.querySelector(q),
   main = $("main");
@@ -39,8 +47,49 @@ function notice(msg) {
   clearTimeout(timer);
   timer = setTimeout(() => ($("#toast").textContent = ""), 3500);
 }
-$("#help").onclick = () => $("dialog").showModal();
-$("#close").onclick = () => $("dialog").close();
+$("#help").onclick = () => $("#rules").showModal();
+$("#close").onclick = () => $("#rules").close();
+
+const layoutKey = "crazywords.table";
+let table = false,
+  profile = preferredAvatar();
+try {
+  table = localStorage.getItem(layoutKey) === "on";
+} catch {
+  /* The preference still works for this page. */
+}
+function showLayout() {
+  $("#layout").setAttribute("aria-pressed", String(table));
+  $("#layout").title = table ? "Zur Kartenansicht" : "Zur Tischansicht";
+}
+showLayout();
+$("#layout").onclick = () => {
+  table = !table;
+  showLayout();
+  try {
+    localStorage.setItem(layoutKey, table ? "on" : "off");
+  } catch {}
+  if (state) render(state);
+  else
+    notice(
+      table
+        ? "Tischansicht für deinen Raum gewählt."
+        : "Kartenansicht gewählt.",
+    );
+};
+function editProfile() {
+  openAvatar(state ? state.players[state.me].avatar : profile);
+}
+$("#profile").onclick = editProfile;
+setupAvatars({
+  request,
+  async save(avatar) {
+    if (state) return Boolean(await send("profile", { avatar }));
+    profile = avatar;
+    $("#edit-avatar").innerHTML = avatarHTML(profile) + "Avatar ändern";
+    return true;
+  },
+});
 function home() {
   document.body.className = "home";
   main.innerHTML = `<section class="hero" aria-label="Crazy Words 2 Go">
@@ -51,6 +100,7 @@ function home() {
   <path d="M111 37l-9-18m-4 32L76 40m339 27 18-21m-9 35 31-9M51 137q-10 33 12 15t7 10q-8 16 11 8" fill="none"/>
   </svg></section>
   <form class="card">
+  <button type="button" id="edit-avatar">${avatarHTML(profile ?? { animal: 0, color: 0, accessory: 0 })}Avatar ändern</button>
   <label for="name">Dein Name</label><div class="input">${icon("user")}<input id="name" maxlength="18" placeholder="Spitzname eingeben" required autocomplete="nickname" value="${esc(sessionStorage.nick || "")}"></div>
   ${joining ? `<label for="code">Raumcode</label><div class="input"><input id="code" maxlength="5" required pattern="[a-zA-Z]{5}" placeholder="ABCDE" value="${esc(code)}"></div>` : ""}
   <button class="primary">${icon(joining ? "login" : "plus")}${joining ? "Raum beitreten" : "Raum erstellen"}</button>
@@ -59,6 +109,7 @@ function home() {
   </form>
   <footer>${icon("group")} 3–8 Spieler <small>•</small> ${icon("clock")} 6 Runden</footer>
   ${debugEnabled ? '<button id="test">Testspiel mit Bots</button>' : ""}`;
+  $("#edit-avatar").onclick = editProfile;
   if (debugEnabled)
     $("#test").onclick = () => {
       send("create", {
@@ -102,6 +153,7 @@ async function send(type, data = {}) {
   try {
     const s = await request({
       type,
+      avatar: type === "create" || type === "join" ? profile : undefined,
       round: state?.round,
       phase: state?.phase,
       step: state?.step,
@@ -114,6 +166,7 @@ async function send(type, data = {}) {
     }
     if (type === "leave") return exit();
     if (s.token) {
+      profile = undefined;
       token = s.token;
       code = s.code;
       sessionStorage[code] = token;
@@ -124,7 +177,7 @@ async function send(type, data = {}) {
       deadline = performance.now() + s.nextAt - s.serverNow;
       delete s.serverNow;
     }
-    if (JSON.stringify(s) === JSON.stringify(state)) return;
+    if (JSON.stringify(s) === JSON.stringify(state)) return true;
     if (s.phase !== state?.phase || s.round !== state?.round) {
       if (s.round !== state?.round) clips.clear();
       draft = [];
@@ -135,6 +188,7 @@ async function send(type, data = {}) {
     playReveal(state, s);
     state = s;
     render(previous);
+    return true;
   } catch {
     notice("Verbindung unterbrochen. Versuche es erneut.");
   } finally {
@@ -226,7 +280,7 @@ function reveal(s, previous) {
     })
     .join("");
 
-  return `<div class="word-card${newWord ? " pop" : ""}">
+  const wordCard = `<div class="word-card${newWord ? " pop" : ""}">
     <div class="writer"><span>${esc(creator.name)}${author === s.me ? " (du)" : ""}</span>
     ${solved ? `<strong class="point${changed ? " pop" : ""}">+${Math.min(hits, 5)} Pkt.${hits > 5 ? " (max.)" : ""}</strong>` : ""}</div>
     ${
@@ -248,7 +302,8 @@ function reveal(s, previous) {
   <div role="status" class="answer${solved ? " solved" : ""}${solved && changed ? " pop" : ""}">
     <span class="number">${solved ? solution + 1 : "?"}</span>
     <div>${solved ? `<small>Lösung</small>${s.cards[solution]}` : "Welche Aufgabe passt?"}</div>
-  </div>
+  </div>`;
+  return `${table ? (creator.hasClip ? '<div id="voice"></div>' : "") : wordCard}
   <div class="transport">
     <div class="timing">${icon("clock")}<span>${s.paused ? (s.pace === "manual" ? "Manuell" : "Pausiert") : upcoming + ' in <span id="countdown"></span>'}</span></div>
     ${s.me === 0 ? (s.paused ? btn("resume", icon("play") + (s.pace === "manual" ? "Automatik" : "Fortsetzen"), "") : btn("pause", icon("pause") + "Pause", "")) + btn("next", "Weiter" + icon("arrow"), "") : ""}
@@ -267,6 +322,7 @@ function scoreboard(s) {
         index = s.players.indexOf(p);
       return `<li class="standing${rank === 1 ? " leader" : ""}">
       <b class="place">${rank}.</b>
+      ${avatarHTML(p.avatar)}
       <span class="score-name">${esc(p.name)}${index === s.me ? " (du)" : ""}<small>${word(p)}</small></span>
       ${p.hasClip ? `<button class="replay" disabled data-replay="${index}" aria-label="Aussprache von ${esc(p.name)} anhören">${icon("play")}</button><audio data-clip="${index}" preload="metadata"></audio>` : ""}
       <b class="total">${p.score}</b>
@@ -326,7 +382,7 @@ function lobby(s) {
   const pace = selectedPace ?? s.pace ?? "relaxed";
   const min = Math.max(0, 3 - n);
   const bots = Math.max(min, Math.min(8 - n, selectedBots ?? min));
-  let html = `<h2>${debug ? "Testspiel" : "Raum"} ${s.code}</h2>
+  let html = `<h2>${table ? "Freunde einladen" : (debug ? "Testspiel " : "Raum ") + s.code}</h2>
     <div class="invite">
       <img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
       <div>${btn("copy", "Link kopieren", "")}
@@ -337,8 +393,13 @@ function lobby(s) {
       }
       </div>
     </div>
+    ${
+      table
+        ? `<p class="host-note">Spielleitung · ${esc(players[0].name)}</p>`
+        : `
     <h3>Mitspieler · ${n}/8</h3>
-    ${players.map((p, i) => `<div class="row">${esc(p.name)}${i === me ? " (du)" : ""}<span>${i === 0 ? "Spielleitung" : ""}</span></div>`).join("")}`;
+    ${players.map((p, i) => `<div class="row player">${avatarHTML(p.avatar)}<span>${esc(p.name)}${i === me ? " (du)" : ""}</span>${i === 0 ? "<small>Spielleitung</small>" : ""}</div>`).join("")}`
+    }`;
   if (me === 0) {
     if (debug) {
       html += `<label class="row">Bots<select id="bots">${Array.from(
@@ -425,7 +486,11 @@ function render(previous) {
         : btn("exit", "Zur Startseite", "");
   }
   const results = ["reveal", "scores", "end"].includes(phase);
-  document.body.className = results ? "results-page" : "";
+  document.body.classList.toggle("results-page", results);
+  document.body.classList.toggle("table-page", table);
+  document.body.classList.remove("home");
+  $("#profile").hidden = false;
+  $("#profile").innerHTML = avatarHTML(ps[me].avatar);
   const room = s.debug ? (s.auto ? "Schnelltest" : "Testspiel") : code;
   const meta = results
     ? `<div class="round-meta"><span>${room}</span><span>Runde ${round}/6</span><span>${phase === "reveal" ? "Wort " + s.count + "/" + n : esc(ps[me].name)}</span></div>`
@@ -434,8 +499,11 @@ function render(previous) {
       : "";
   const focusAction =
     document.activeElement?.closest(".transport button")?.dataset.action;
-  main.innerHTML = `<section class="card game ${results ? phase : ""}">${meta}${html}</section>
-  ${round && host && phase !== "end" ? btn("reset", "Partie abbrechen", "link") : ""}`;
+  main.innerHTML = `${table ? tableHTML(s, previous, esc) : ""}
+  <div class="game-panel"><section class="card game ${results ? phase : ""}">${meta}${html}</section>
+  ${round && host && phase !== "end" ? btn("reset", "Partie abbrechen", "link") : ""}</div>`;
+  if (table) arrangeSeats();
+  refreshAvatars(ps);
   if (focusAction) {
     const action =
       focusAction === "next" ? "next" : s.paused ? "resume" : "pause";
@@ -464,6 +532,7 @@ main.onclick = async (e) => {
   if (!b || !state || busy || b.closest("#voice")) return;
   if (b.hasAttribute("data-replay")) return replay(b);
   const a = b.dataset.action;
+  if (a === "profile") return editProfile();
   if (a === "start" || a === "simulate")
     return send("start", {
       pace: $("#pace").value,

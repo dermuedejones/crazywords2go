@@ -7,10 +7,22 @@
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/voice.css" />
   <link rel="stylesheet" href="/sound.css" />
+  <link rel="stylesheet" href="/avatar.css" />
+  <link rel="stylesheet" href="/table.css" />
   <header>
     <div class="brand">
-      <img src="/logo.svg" alt="" />Crazy Words <em>2 Go</em>
+      <img src="/logo.svg" alt="Crazy Words 2 Go" /><span aria-hidden="true"
+        >Crazy Words <em>2 Go</em></span
+      >
     </div>
+    <button id="layout" aria-label="Tischansicht" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <ellipse cx="12" cy="12" rx="8" ry="5" />
+        <path d="M10 3h4m-4 18h4M2 5l2-1M20 4l2 1M2 19l2 1m16 0 2-1" />
+      </svg>
+      Tisch
+    </button>
+    <button id="profile" aria-label="Avatar ändern" hidden></button>
     <button id="effects" aria-label="Spieltöne" aria-pressed="true">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M3 9h4l5-4v14l-5-4H3Z" />
@@ -24,7 +36,7 @@
   </header>
   <main></main>
   <div id="toast" role="status"></div>
-  <dialog>
+  <dialog id="rules">
     <button id="close" aria-label="Schließen">×</button>
     <h2>So geht’s</h2>
     <h3>1 · Erfinden</h3>

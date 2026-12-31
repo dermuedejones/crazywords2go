@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import QR from "qrcode-svg";
 import { act, check, join, view, tick } from "./game.js";
 import { readClip, clipFlags, playback } from "./clips.js";
+import { photoForRoom } from "./profiles.js";
 import { handleUpdates, watchUpdates } from "./updater.js";
 
 await handleUpdates();
@@ -41,6 +42,10 @@ for (const [url, file, mime] of [
   ["/", "public/index.html", "text/html"],
   ["/style.css", "public/style.css", "text/css"],
   ["/app.js", "public/app.js", "text/javascript"],
+  ["/table.js", "public/table.js", "text/javascript"],
+  ["/table.css", "public/table.css", "text/css"],
+  ["/avatar.js", "public/avatar.js", "text/javascript"],
+  ["/avatar.css", "public/avatar.css", "text/css"],
   ["/sound.css", "public/sound.css", "text/css"],
   ["/sound.js", "public/sound.js", "text/javascript"],
   ...["pop", "spark", "win"].map((key) => [
@@ -89,20 +94,21 @@ function api(a) {
       last: Date.now(),
       debug: debug && a.debug === true,
     };
-    const p = join(r, a.name);
+    const p = join(r, a.name, a.avatar);
     rooms.set(code, r);
     return { ...view(r, p), token: p.token };
   }
   const r = rooms.get(a.code);
   check(r, "Raum nicht gefunden.");
   if (a.type === "join") {
-    const p = join(r, a.name);
+    const p = join(r, a.name, a.avatar);
     return { ...view(r, p), token: p.token };
   }
   const p = r.players.find((x) => !x.bot && x.token && x.token === a.token);
   check(p, "Sitzung beendet.");
   r.last = Date.now();
   if (a.type === "playback") return playback(r, a);
+  if (a.type === "photo") return photoForRoom(r, a.photoId);
   if (a.type !== "poll") {
     const clip = a.type === "word" ? readClip(a.clip) : undefined;
     act(r, p, a);
@@ -117,7 +123,7 @@ const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; media-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
   );
   res.setHeader("Permissions-Policy", "microphone=(self)");
   try {
@@ -145,7 +151,7 @@ const server = createServer(async (req, res) => {
     req.setEncoding("utf8");
     for await (const part of req) {
       body += part;
-      check(body.length <= 216000, "Aufnahme zu groß.");
+      check(body.length <= 216000, "Übertragene Daten zu groß.");
     }
     res.setHeader("Content-Type", "application/json");
     const state = api(JSON.parse(body));

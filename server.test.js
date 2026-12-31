@@ -20,28 +20,37 @@ function wav(samples) {
   return "data:audio/wav;base64," + b.toString("base64");
 }
 
+async function server(t) {
+  const child = spawn(
+    process.execPath,
+    ["server.js", "--local", "--no-update"],
+    {
+      env: { ...process.env, PORT: "0" },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  t.after(() => child.kill());
+  const [out] = await once(child.stdout, "data");
+  const port = out.toString().match(/localhost:(\d+)/)[1];
+  return async (type, params = {}, expected = 200) => {
+    const res = await fetch("http://127.0.0.1:" + port + "/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, ...params }),
+    });
+    assert.equal(res.status, expected, type);
+    return res.json();
+  };
+}
+
 test(
   "HTTP room gates optional recordings by membership, phase, word and round",
   { timeout: 15000 },
   async (t) => {
-    const child = spawn(process.execPath, ["server.js"], {
-      env: { ...process.env, PORT: "0" },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    t.after(() => child.kill());
-    const [out] = await once(child.stdout, "data");
-    const port = out.toString().match(/localhost:(\d+)/)[1];
-    const base = "http://127.0.0.1:" + port;
+    const request = await server(t);
     let code;
-    const post = async (type, params = {}, expected = 200) => {
-      const res = await fetch(base + "/api", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, type, ...params }),
-      });
-      assert.equal(res.status, expected, type);
-      return res.json();
-    };
+    const post = (type, params, expected) =>
+      request(type, { code, ...params }, expected);
     await post("create", { name: "Tom", debug: true }, 400);
     const a = await post("create", { name: "Tom" });
     code = a.code;
@@ -93,5 +102,94 @@ test(
     );
     await post("next", { phase: "scores", round: 1, ...host });
     await post("playback", play, 400);
+  },
+);
+
+// 160 x 160 solid black JPEG, generated via canvas.toDataURL in Chromium.
+const prefix = "data:image/jpeg;base64,";
+const photo =
+  prefix +
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUEBAQEAwUEBAQGBQUGCA0ICAcHCBALDAkNExAUExIQEhIUFx0ZFBYcFhISGiMaHB4fISEhFBkkJyQgJh0gISD/2wBDAQUGBggHCA8ICA8gFRIVICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICD/wAARCACgAKADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//9k=";
+
+test(
+  "profile photos stay in their room and out of poll responses",
+  { timeout: 15000 },
+  async (t) => {
+    const post = await server(t);
+    const avatar = { animal: 7, color: 3, accessory: 1 };
+    await post("create", { name: "Alice", avatar: null }, 400);
+    const alice = await post("create", {
+      name: "Alice",
+      avatar: { ...avatar, photo },
+    });
+    const { code, token } = alice;
+    const id = alice.players[0].avatar.photoId;
+    assert.ok(id);
+    assert.deepEqual(alice.players[0].avatar, { ...avatar, photoId: id });
+    assert(!JSON.stringify(alice).includes("base64"));
+    await post(
+      "join",
+      { code, name: "Bob", avatar: { ...avatar, photo: "not-an-image" } },
+      400,
+    );
+    const bob = await post("join", { code, name: "Bob", avatar });
+    assert.deepEqual(bob.players[1].avatar, avatar);
+    const access = { code, token: bob.token, photoId: id };
+    assert.deepEqual(await post("photo", access), { photo });
+    await post("photo", { ...access, token: "no" }, 400);
+    await post("profile", { code, token: "no", avatar }, 400);
+    const other = await post("create", { name: "Charlie" });
+    await post(
+      "photo",
+      { code: other.code, token: other.token, photoId: id },
+      400,
+    );
+    const bytes = Buffer.from(photo.slice(prefix.length), "base64");
+    const wrongSize = Buffer.from(bytes);
+    wrongSize.writeUInt16BE(159, bytes.indexOf(Buffer.from([0xff, 0xc0])) + 5);
+    for (const bad of [
+      photo.replace("jpeg", "png"),
+      photo + " ",
+      photo.slice(0, -4),
+      prefix + Buffer.concat([bytes, bytes]).toString("base64"),
+      prefix + wrongSize.toString("base64"),
+      prefix + Buffer.alloc(65537).toString("base64"),
+      "https://example.org/avatar.jpg",
+    ])
+      await post(
+        "profile",
+        { code, token, avatar: { ...avatar, photo: bad } },
+        400,
+      );
+    const state = await post("poll", { code, token: bob.token });
+    assert(!JSON.stringify(state).includes("base64"));
+    assert.equal(state.players[0].avatar.photoId, id);
+    const withMetadata = Buffer.concat([
+      bytes.subarray(0, 2),
+      Buffer.from([0xff, 0xe1, 0, 6, 1, 2, 3, 4]),
+      bytes.subarray(2),
+    ]);
+    const updated = await post("profile", {
+      code,
+      token,
+      avatar: { ...avatar, photo: prefix + withMetadata.toString("base64") },
+    });
+    await post("photo", access, 400);
+    access.photoId = updated.players[0].avatar.photoId;
+    assert.deepEqual(await post("photo", access), { photo });
+    await post("profile", { code, token, avatar });
+    await post("photo", access, 400);
+    const s = await post("profile", {
+      code,
+      token: bob.token,
+      avatar: { ...avatar, photo },
+    });
+    assert(!s.players[0].avatar.photoId);
+    await post("leave", { code, token: bob.token, phase: "lobby", round: 0 });
+    await post(
+      "photo",
+      { code, token, photoId: s.players[1].avatar.photoId },
+      400,
+    );
   },
 );
