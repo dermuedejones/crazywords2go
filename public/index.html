@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/avatar.css" />
   <link rel="stylesheet" href="/table.css" />
   <link rel="stylesheet" href="/set-picker.css" />
+  <link rel="stylesheet" href="/rooms.css" />
+  <link rel="stylesheet" href="/chat.css" />
   <header>
     <div class="brand">
       <img src="/logo.svg" alt="Crazy Words 2 Go" /><span aria-hidden="true"
@@ -23,6 +25,7 @@
       </svg>
       Tisch
     </button>
+    <button id="open-chat" hidden></button>
     <button id="profile" aria-label="Avatar ändern" hidden></button>
     <button id="effects" aria-label="Spieltöne" aria-pressed="true">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -35,8 +38,10 @@
       <b>?</b><span>Spielregeln</span>
     </button>
   </header>
+  <div id="connection" role="status" aria-atomic="true"></div>
   <main></main>
   <div id="toast" role="status"></div>
+  <dialog id="chat" aria-labelledby="chat-title"></dialog>
   <dialog id="set-picker" aria-labelledby="set-title">
     <form>
       <div class="set-heading">
@@ -60,6 +65,8 @@
   <dialog id="rules">
     <button id="close" aria-label="Schließen">×</button>
     <h2>So geht’s</h2>
+    Über die Sprechblase kannst du jederzeit mit allen im Raum schreiben.
+    Die Zahl zeigt an, wie viele neue Nachrichten auf dich warten.
     Unter „Aufgabensets“ kann die Spielleitung vor dem Start mehrere Sets
     mischen und die rot unterstrichenen Aufgaben für Erwachsene weglassen.
     <h3>1 · Erfinden</h3>
@@ -82,7 +89,10 @@
     die ratende Person und einen für den Erfinder (maximal fünf pro Wort).
     <h3>4 · Gewinnen</h3>
     Nach sechs Runden gewinnt, wer die meisten Punkte hat. Bei Gleichstand
-    teilen sich alle an der Spitze den Sieg.
+    teilen sich alle an der Spitze den Sieg. Tippt auf „Nochmal spielen“, um
+    mit derselben Gruppe weiterzuspielen. Sobald alle, die bleiben, zugesagt
+    haben, geht es mit null Punkten und neuen Karten los. Bei weniger als
+    drei Personen kommt ihr zurück in die Lobby.
   </dialog>
   <script type="module" src="/app.js"></script>
 </html>

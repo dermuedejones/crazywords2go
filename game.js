@@ -65,6 +65,39 @@ function configure(r, settings) {
       r.players.push({ ...newPlayer(r, name), bot: true });
   }
 }
+function start(r, now) {
+  r.deck = shuffle(promptsFor(r));
+  deal(r, now);
+}
+
+function reset(r, rematch = false) {
+  r.players = r.players.filter((p) => !p.left && (rematch || !p.bot));
+  r.phase = "lobby";
+  r.round = 0;
+  r.nextAt = null;
+  r.deck = r.cards = undefined;
+  r.author = r.count = r.step = r.remaining = undefined;
+  r.paused = false;
+  if (!rematch) r.auto = false;
+  for (const p of r.players) {
+    p.score = 0;
+    p.rematch = p.word = p.votes = p.clip = p.tiles = p.answer = undefined;
+  }
+}
+
+// Keep the final rankings and audio indices stable until everyone has decided.
+function finishVote(r, now) {
+  const staying = r.players.filter((p) => !p.left);
+  if (staying.some((p) => !p.bot && !p.rematch)) return;
+  const again = staying.length >= 3 && staying.some((p) => !p.bot);
+  reset(r, again);
+  if (again) start(r, now);
+}
+
+function hostIndex(r) {
+  return r.players.findIndex((p) => !p.left && !p.bot);
+}
+
 function deal(r, now) {
   const n = r.players.length;
   r.round++;
@@ -161,7 +194,7 @@ export function act(r, p, a, now = Date.now()) {
   const all = r.players,
     n = all.length,
     i = all.indexOf(p);
-  check(i >= 0);
+  check(i >= 0 && !p.left);
   // An edit can span a phase change without affecting the current round.
   if (a.type === "profile") {
     Object.assign(p, readProfile(a.avatar));
@@ -170,13 +203,15 @@ export function act(r, p, a, now = Date.now()) {
   check(a.phase === r.phase && a.round === r.round);
   if (a.type === "leave" && r.phase === "lobby") {
     all.splice(i, 1);
+  } else if (a.type === "visibility" && r.phase === "lobby" && i === 0) {
+    check(typeof a.public === "boolean", "Ungültige Sichtbarkeit.");
+    r.public = a.public;
   } else if (a.type === "sets" && r.phase === "lobby" && i === 0) {
     check(a.sets !== undefined, "Wähle mindestens ein Aufgabenset.");
     Object.assign(r, promptSettings(a));
   } else if (a.type === "start" && r.phase === "lobby" && i === 0) {
     configure(r, a);
-    r.deck = shuffle(promptsFor(r));
-    deal(r, now);
+    start(r, now);
   } else if (a.type === "word" && r.phase === "write" && p.word === undefined) {
     check(
       typeof a.word === "string" &&
@@ -211,18 +246,17 @@ export function act(r, p, a, now = Date.now()) {
       r.paused = !r.auto && r.pace === "manual";
       scheduleReveal(r, now);
     }
-  } else if (a.type === "reset" && i === 0) {
-    r.phase = "lobby";
-    r.round = 0;
-    r.nextAt = null;
-    r.auto = false;
-    // Bots are always appended after the entire human lobby.
-    const firstBot = all.findIndex((x) => x.bot);
-    if (firstBot !== -1) all.splice(firstBot);
-    for (const x of all) {
-      x.score = 0;
-      x.word = x.votes = x.clip = undefined;
-    }
+  } else if (a.type === "rematch" && r.phase === "end" && !p.bot) {
+    check(typeof a.ready === "boolean");
+    p.rematch = a.ready;
+    finishVote(r, now);
+  } else if (a.type === "leave" && r.phase === "end" && !p.bot) {
+    p.left = true;
+    p.token = p.rematch = p.clip = p.photo = undefined;
+    delete p.avatar.photoId;
+    finishVote(r, now);
+  } else if (a.type === "reset" && i === hostIndex(r)) {
+    reset(r);
   } else if (a.type === "next" && r.phase === "scores" && i === 0) {
     deal(r, now);
   } else if (r.phase === "reveal" && i === 0) {
@@ -260,8 +294,16 @@ export function view(r, p) {
     })),
   };
   if (phase === "lobby") {
+    s.public = !!r.public;
     s.sets = r.sets ?? ["base"];
     s.excludeRed = r.excludeRed ?? false;
+  }
+  if (phase === "end") {
+    s.host = hostIndex(r);
+    s.players.forEach((player, index) => {
+      player.left = !!players[index].left;
+      player.rematch = !!players[index].rematch;
+    });
   }
   if (phase === "write")
     Object.assign(s, {

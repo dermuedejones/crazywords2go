@@ -2,6 +2,36 @@
 
 Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen spielen im Browser auf ihrem eigenen Gerät.
 
+## Offene Spiele
+
+Neue Räume sind **privat**. Teile den Code, den Link oder den QR-Code mit deiner Gruppe. Wer den Code kennt, kann in der Lobby beitreten.
+
+Aktiviere **Öffentlicher Raum**, damit alle auf demselben Server den Raum unter **Offene Spiele** finden können. Die Spielleitung kann die Sichtbarkeit auch in der Lobby ändern. Zum Mitspielen gibst du deinen Namen ein und tippst bei einem Spiel auf **Beitreten**.
+
+Die Liste aktualisiert sich alle fünf Sekunden. Sie zeigt den Raumcode, die Anzahl der Mitspieler, die gewählten Sets und gegebenenfalls den Testmodus oder den Filter für rote Karten. Namen und Profilbilder sieht man erst nach dem Beitritt. Volle Räume und laufende Partien verschwinden aus der Liste. Meldet sich der Browser der Spielleitung 90 Sekunden lang nicht mehr beim Server, wird der Raum bis zur Rückkehr der Spielleitung ausgeblendet.
+
+## Raumchat
+
+Über die **Sprechblase** oben kannst du in der Lobby, während der Partie und am Spielende mit allen im Raum schreiben. Die Zahl zeigt ungelesene Nachrichten an. Beim Schließen des Chats bleibt dein Entwurf im Tab erhalten. Eine Nachricht darf bis zu 300 Zeichen lang sein.
+
+Der Server hält die letzten 80 Nachrichten pro Raum im Arbeitsspeicher. Wer später beitritt, sieht nur Nachrichten ab dem eigenen Beitritt. Bei einer Revanche bleibt der Chat bestehen. Wenn der Raum gelöscht oder der Server neu gestartet wird, endet auch der Chat.
+
+## Zurück ins Spiel auf dem Handy
+
+Das Handy kann den Browser im Hintergrund pausieren. Die Partie läuft auf dem Server weiter. Öffne wieder **denselben Tab**. Er fragt sofort den aktuellen Spielstand und die verpassten Chatnachrichten ab.
+
+- **Verbunden** oder **Spielstand aktuell** bedeutet, dass der Server den Spielstand bestätigt hat.
+- Bei **Verbindung wird geprüft** oder **Verbinde erneut** versucht das Spiel automatisch, den Server zu erreichen. Prüfe bei einem lokalen Spiel, ob du noch im selben WLAN bist.
+- **Wieder verbunden** bestätigt, dass der Abgleich nach einem Ausfall geklappt hat. Prüfe vor dem erneuten Senden, ob dein Wort, dein Tipp oder deine Nachricht schon angekommen ist.
+
+Beim normalen App-Wechsel bleiben Entwürfe im Tab erhalten. Wenn das Handy die Seite vollständig neu lädt, können ungesendete Eingaben verloren gehen. Nach zwei Stunden ohne Aktivität aller Personen im Raum oder nach einem Serverneustart endet die Sitzung.
+
+## Noch eine Partie?
+
+Nach der sechsten Runde tippt jede Person, die weiterspielen möchte, auf **Nochmal spielen**. Der Endstand zeigt, auf wen ihr noch wartet. Bis zum Start kannst du deine Zusage zurückziehen. Wenn du aufhören möchtest, wähle **Raum verlassen**. Verlässt die Spielleitung den Raum, übernimmt die nächste Person.
+
+Sobald alle, die bleiben, zugesagt haben, startet die nächste Partie im selben Raum. Die Punkte gehen auf null, die Karten werden neu gemischt und das Auflösungstempo bleibt erhalten. Bots spielen automatisch wieder mit. Bleiben weniger als drei Plätze besetzt, geht es zum Einladen zurück in die Lobby. Die Spielleitung kann auch direkt **Zur Lobby** wählen, um die Einstellungen zu ändern.
+
 ## Aufgabensets
 
 Tippe unter deinem Namen auf **Aufgabensets**, bevor du **Raum erstellen** oder **Testspiel mit Bots** wählst. Das **Basisset** ist vorausgewählt. Du kannst es abwählen, jedes Set einzeln spielen oder mehrere mischen. Tippe auf **Karten übernehmen**, um die Auswahl zu speichern.
@@ -16,7 +46,7 @@ Tippe unter deinem Namen auf **Aufgabensets**, bevor du **Raum erstellen** oder 
 
 Das Basisset enthält die bisher erfassten 127 von 168 Karten. Die Anleitung empfiehlt, bei einer Partie mit Kindern die rot unterstrichenen Aufgaben auszusortieren. Mit **Rote Karten auslassen** entfallen die 22 anhand der Fotos als rot eingestuften Aufgaben. Im Basisset bleiben dann 105 Karten. Einzelne Linien waren auf den Fotos blass.
 
-Alle im Raum sehen in der Lobby die gewählten Sets. Nur die Spielleitung kann die Auswahl bis zum Start ändern. Der Server mischt die ausgewählten Karten für alle sechs Runden und zieht jede Aufgabe höchstens einmal. **Neue Partie** behält die Auswahl im Raum bei und mischt neu.
+Alle im Raum sehen in der Lobby die gewählten Sets. Nur die Spielleitung kann die Auswahl bis zum Start ändern. Der Server mischt die ausgewählten Karten für alle sechs Runden und zieht jede Aufgabe höchstens einmal pro Partie. **Nochmal spielen** behält die Auswahl bei.
 
 Jede Runde erhält jede Person drei Vokale und sechs Konsonanten. Ä, Ö und Ü zählen als eigene Vokale, Y als Konsonant. Die verwendete Verteilung ergibt 81 Plättchen mit 27 Vokalen und 54 Konsonanten.
 
@@ -134,10 +164,11 @@ The global command checks for updates on startup and uses npm to update itself. 
 ## Play with friends
 
 1. Open the **server's network address** on every device, including the host. For example, use `http://192.168.1.23:3000` on a trusted Wi-Fi network. Allow incoming connections on that port. A localhost link only works on the server computer.
-2. Enter a name, select one or more decks under **Aufgabensets**, choose **Raum erstellen** and share the QR code, invitation link or five-letter code. The first player hosts the game. Keep your browser tab open. Refreshing it restores the session.
+2. Enter a name, select decks under **Aufgabensets** and choose **Raum erstellen**. Share the QR code, invitation link or five-letter code. Rooms are private by default. Switch on **Öffentlicher Raum** to let anyone on this server join from **Offene Spiele** while the lobby has space. The first player hosts the game. Keep your browser tab open. Refreshing it restores the session.
 3. Pick letters for your secret prompt. Optionally select **Aussprache aufnehmen** to record up to five seconds out of earshot. Preview or delete the clip before submitting. **Noch am Erfinden** and **Noch am Tippen** list the players who still need to submit.
 4. Before starting, choose the reveal pace under **Auflösung**. After everyone votes, the default shows the word for ten seconds, each new guess for five seconds and the solution for ten seconds. The host can pause, resume or step forward. Tap **Aussprache anhören** during the reveal or replay clips on the scoreboard. The host starts the next round from there.
 5. The highest score after six rounds wins. Ties are shared. Open **Spielregeln** for the full German instructions.
+6. Tap **Nochmal spielen** to play again or **Raum verlassen** to leave. Once everyone staying agrees, a new game starts with the same settings. If fewer than three players remain, the room returns to the lobby for invitations.
 
 ### Voice clips on phones
 
@@ -148,7 +179,9 @@ Choose a short recording up to 5 MB. The browser converts the first five seconds
 
 For remote play, put a single server process behind a trusted HTTPS reverse proxy with access controls for your group. Allow JSON requests of at least 216 KB. GitHub Pages cannot host the game server.
 
-The server holds rooms and recordings in memory. Only players in that room can retrieve a clip during its word reveal or on that round's scoreboard. Starting another round, resetting the game or expiring the room clears its clips. Rooms expire after two hours without authenticated requests. Open tabs keep polling. Restarting clears all rooms. If someone loses their session, the host can cancel the game and start a fresh room.
+The server holds rooms, chat messages and recordings in memory. Use the speech bubble at any stage of a game to chat with the room. You can see up to 80 messages sent since you joined. The same browser tab checks the game state and catches up on missed messages when you return. **Wieder verbunden** confirms that the server responded after a connection loss.
+
+Only players in that room can retrieve a clip during its word reveal or on that round's scoreboard. Starting another round, resetting the game or expiring the room clears its clips. Rooms expire after two hours without authenticated requests. Visible tabs keep polling. Restarting clears all rooms. If someone loses their session, the host can cancel the game and start a fresh room.
 
 ## Testspiel mit Freunden und Bots
 

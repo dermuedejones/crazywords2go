@@ -48,6 +48,10 @@ for (const [url, file, mime] of [
   ["/", "public/index.html", "text/html"],
   ["/style.css", "public/style.css", "text/css"],
   ["/app.js", "public/app.js", "text/javascript"],
+  ["/chat.js", "public/chat.js", "text/javascript"],
+  ["/chat.css", "public/chat.css", "text/css"],
+  ["/rooms.js", "public/rooms.js", "text/javascript"],
+  ["/rooms.css", "public/rooms.css", "text/css"],
   ["/set-picker.js", "public/set-picker.js", "text/javascript"],
   ["/set-picker.css", "public/set-picker.css", "text/css"],
   ["/table.js", "public/table.js", "text/javascript"],
@@ -84,10 +88,66 @@ if (debug) {
     type,
   ]);
 }
+// Use the current host's activity, even after a change of host. Directory
+// requests and guests polling an abandoned room must not keep it listed.
+function listed(r, now) {
+  return (
+    r.public === true &&
+    r.phase === "lobby" &&
+    r.players.length > 0 &&
+    r.players.length < 8 &&
+    now - r.players[0].lastSeen < 90_000
+  );
+}
+class SessionError extends Error {}
+
+function enterRoom(r, a, now) {
+  const p = join(r, a.name, a.avatar);
+  r.last = p.lastSeen = now;
+  // Capture the boundary on the server so a new seat cannot request old chat.
+  p.chatAfter = r.chat.at(-1)?.id ?? 0;
+  return { ...view(r, p), token: p.token, chat: [] };
+}
+
+function postChat(r, p, text, now) {
+  check(
+    typeof text === "string" &&
+      text.length <= 300 &&
+      /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text) &&
+      !/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(text),
+    "Bitte schreibe eine Nachricht mit 1 bis 300 Zeichen in einer Zeile.",
+  );
+  p.chatTimes = (p.chatTimes ?? []).filter((t) => now - t < 5000);
+  check(p.chatTimes.length < 6, "Bitte warte kurz vor der nächsten Nachricht.");
+  p.chatTimes.push(now);
+  const id = (r.chat.at(-1)?.id ?? 0) + 1;
+  r.chat.push({ id, name: p.name, text: text.trim(), at: now });
+  if (r.chat.length > 80) r.chat.shift();
+}
+
 function api(a) {
+  const now = Date.now();
+  if (a.type === "list") {
+    const open = [];
+    for (const r of rooms.values()) {
+      if (!listed(r, now)) continue;
+      open.push({
+        code: r.code,
+        count: r.players.length,
+        sets: r.sets,
+        excludeRed: r.excludeRed,
+        debug: r.debug,
+      });
+    }
+    return { rooms: open.reverse() };
+  }
   if (a.type === "create") {
     check(rooms.size < 300, "Server voll.");
     check(!a.debug || debug, "Testmodus ist deaktiviert.");
+    check(
+      a.public === undefined || typeof a.public === "boolean",
+      "Ungültige Sichtbarkeit.",
+    );
     let code;
     do
       code = Array.from(
@@ -98,34 +158,44 @@ function api(a) {
     const r = {
       code,
       players: [],
+      chat: [],
       phase: "lobby",
       round: 0,
-      last: Date.now(),
+      public: a.public === true,
       debug: debug && a.debug === true,
       ...promptSettings(a),
     };
-    const p = join(r, a.name, a.avatar);
+    const state = enterRoom(r, a, now);
     rooms.set(code, r);
-    return { ...view(r, p), token: p.token };
+    return state;
   }
   const r = rooms.get(a.code);
-  check(r, "Raum nicht gefunden.");
+  if (!r) throw new SessionError("Raum nicht gefunden.");
   if (a.type === "join") {
-    const p = join(r, a.name, a.avatar);
-    return { ...view(r, p), token: p.token };
+    if (a.fromList === true)
+      check(listed(r, now), "Dieser Raum ist nicht mehr öffentlich verfügbar.");
+    return enterRoom(r, a, now);
   }
   const p = r.players.find((x) => !x.bot && x.token && x.token === a.token);
-  check(p, "Sitzung beendet.");
-  r.last = Date.now();
+  if (!p) throw new SessionError("Sitzung beendet.");
+  r.last = p.lastSeen = now;
   if (a.type === "playback") return playback(r, a);
   if (a.type === "photo") return photoForRoom(r, a.photoId);
-  if (a.type !== "poll") {
+  const { since = 0 } = a;
+  check(Number.isSafeInteger(since) && since >= 0);
+  if (a.type === "chat") {
+    // Chat stays available across phase transitions without replaying a turn.
+    postChat(r, p, a.text, now);
+  } else if (a.type !== "poll") {
     const clip = a.type === "word" ? readClip(a.clip) : undefined;
     act(r, p, a);
     if (clip) p.clip = clip;
   }
   if (!r.players.length) rooms.delete(r.code);
+  if (a.type === "leave") return { left: true };
   const state = clipFlags(r, view(r, p));
+  const after = Math.max(since, p.chatAfter);
+  state.chat = r.chat.filter((message) => message.id > after);
   if (state.nextAt) state.serverNow = Date.now();
   return state;
 }
@@ -175,7 +245,9 @@ const server = createServer(async (req, res) => {
     }
     res.end(JSON.stringify(state));
   } catch (e) {
-    res.writeHead(400).end(JSON.stringify({ error: e.message }));
+    const body = { error: e.message };
+    if (e instanceof SessionError) body.sessionEnded = true;
+    res.writeHead(400).end(JSON.stringify(body));
   }
 }).listen(port, host, () => {
   console.log(

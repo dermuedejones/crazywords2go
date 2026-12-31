@@ -48,6 +48,169 @@ async function server(t) {
   };
 }
 
+test("room chat is private to the seats present when a message was sent", async (t) => {
+  const post = await server(t);
+  const host = await post("create", { name: "Anna", public: true });
+  const { code, token } = host;
+  assert.deepEqual(host.chat, []);
+  await post("chat", { code, token, text: "Nur für mich" });
+  const guest = await post("join", { code, name: "Max", fromList: true });
+  const seat = { code, token: guest.token };
+  assert.deepEqual(guest.chat, []);
+  assert.deepEqual((await post("poll", seat)).chat, []);
+  const { chat } = await post("chat", {
+    ...seat,
+    name: "Anna",
+    at: -1,
+    id: 8,
+    text: "  Grüße 👋  ",
+  });
+  assert.equal(chat.length, 1);
+  assert.ok(Number.isSafeInteger(chat[0].at) && chat[0].at > 0);
+  assert.deepEqual(chat[0], {
+    id: 2,
+    name: "Max",
+    text: "Grüße 👋",
+    at: chat[0].at,
+  });
+  const poll = (since) => post("poll", { code, token, since });
+  assert.equal((await poll()).chat.length, 2);
+  assert.deepEqual((await poll(1)).chat, chat);
+  assert.deepEqual((await poll(2)).chat, []);
+  assert.deepEqual((await post("poll", seat)).chat, chat);
+  assert(!JSON.stringify(await post("list")).includes("chat"));
+  const other = await post("create", { name: "Max" });
+  for (const bad of [undefined, other.token]) {
+    await post("chat", { code, token: bad, text: "No" }, 400);
+    const invalid = await post("poll", { code, token: bad }, 400);
+    assert.equal(invalid.sessionEnded, true);
+  }
+  const outside = await post("poll", { code: other.code, token: other.token });
+  assert.deepEqual(outside.chat, []);
+  await post("leave", { ...seat, phase: "lobby", round: 0 });
+  await post("chat", { ...seat, text: "No" }, 400);
+  await post("poll", seat, 400);
+  const back = await post("join", { code, name: "Max" });
+  const fresh = await post("poll", { code, token: back.token, since: 0 });
+  assert.deepEqual(fresh.chat, []);
+  assert.equal((await poll()).chat.length, 2);
+});
+
+test("chat works across rounds and resets without changing the game", async (t) => {
+  const post = await server(t);
+  const { code, token } = await post("create", { name: "Anna" });
+  const guest = await post("join", { code, name: "Leo" });
+  await post("join", { code, name: "Jo" });
+  const lobby = { code, token, phase: "lobby", round: 0 };
+  await post("chat", { ...lobby, text: "Bereit" });
+  const start = await post("start", lobby);
+  assert.equal(start.chat[0].text, "Bereit");
+  const after = await post("chat", { ...lobby, since: 1, text: "Los!" });
+  assert.equal(after.chat.length, 1);
+  assert.equal(after.chat[0].id, 2);
+  assert.deepEqual({ ...after, chat: start.chat }, start);
+  const reset = await post("reset", { code, token, phase: "write", round: 1 });
+  assert.deepEqual(reset.chat, [...start.chat, ...after.chat]);
+  const reloaded = await post("poll", { code, token: guest.token });
+  assert.deepEqual(reloaded.chat, reset.chat);
+  const later = await post("join", { code, name: "Tim" });
+  assert.deepEqual(later.chat, []);
+});
+
+test("chat validates input and limits each player's burst and room history", async (t) => {
+  const post = await server(t);
+  const { code, token } = await post("create", { name: "Anna" });
+  for (const text of [
+    null, {}, 42, "", "  ", "\u200b", "a\u0000", "a\n", "a\u202e", "x".repeat(301),
+  ])
+    await post("chat", { code, token, text }, 400);
+  for (const since of [-1, "1", null, 0.5])
+    await post("chat", { code, token, text: "Nein", since }, 400);
+  const send = (token, text, status) =>
+    post("chat", { code, token, text }, status);
+  for (let i = 0; i < 6; i++) await send(token, "x".repeat(300));
+  assert.equal((await send(token, "Warte", 400)).sessionEnded, undefined);
+  for (let i = 0; i < 13; i++) {
+    const guest = await post("join", { code, name: "Gast " + i });
+    for (let j = 0; j < 6; j++) await send(guest.token, "Hallo!");
+    await post("leave", { code, token: guest.token, phase: "lobby", round: 0 });
+  }
+  const { chat } = await post("poll", { code, token });
+  assert.equal(chat.length, 80);
+  assert.equal(chat[0].id, 5);
+  assert.equal(chat.at(-1).id, 84);
+});
+
+test("the directory lists only public lobbies and exposes no player data", async (t) => {
+  const post = await server(t);
+  for (const value of [null, 1, "true", {}])
+    await post("create", { name: "Tom", public: value }, 400);
+  const hidden = await post("create", { name: "Tom" });
+  assert.equal(hidden.public, false);
+  const guest = await post("join", { code: hidden.code, name: "Lea" });
+  const lobby = {
+    code: hidden.code,
+    token: hidden.token,
+    phase: "lobby",
+    round: 0,
+  };
+  await post("visibility", { ...lobby, public: "true" }, 400);
+  await post("visibility", { ...lobby, public: true, token: guest.token }, 400);
+  assert.deepEqual(await post("list"), { rooms: [] });
+
+  const published = await post("visibility", { ...lobby, public: true });
+  assert.equal(published.public, true);
+  const newer = await post("create", {
+    name: "Mia",
+    public: true,
+    sets: ["base", "mix"],
+    excludeRed: true,
+  });
+  const first = {
+    code: hidden.code,
+    count: 2,
+    sets: ["base"],
+    excludeRed: false,
+    debug: false,
+  };
+  const second = {
+    code: newer.code,
+    count: 1,
+    sets: ["base", "mix"],
+    excludeRed: true,
+    debug: false,
+  };
+  assert.deepEqual(await post("list"), { rooms: [second, first] });
+  await post("visibility", { ...lobby, public: false });
+  const invite = { code: hidden.code, name: "Finn" };
+  await post("join", { ...invite, fromList: true }, 400);
+  assert.equal((await post("join", invite)).public, false);
+  assert.deepEqual(await post("list"), { rooms: [second] });
+  await post("leave", { ...lobby, code: newer.code, token: newer.token });
+  assert.deepEqual(await post("list"), { rooms: [] });
+});
+
+test("full and running rooms disappear, and a new host can reopen the room", async (t) => {
+  const post = await server(t);
+  const { code, token } = await post("create", { name: "P1", public: true });
+  const lobby = { code, token, phase: "lobby", round: 0 };
+  const join = (name, status = 200) =>
+    post("join", { name, code, fromList: true }, status);
+  const guest = await join("P2");
+  for (let i = 3; i <= 8; i++) await join("P" + i);
+  assert.deepEqual(await post("list"), { rooms: [] });
+  await join("P9", 400);
+  assert.deepEqual(await post("leave", lobby), { left: true });
+  assert.equal((await post("list")).rooms[0].count, 7);
+  await post("start", { ...lobby, token: guest.token });
+  assert.deepEqual(await post("list"), { rooms: [] });
+  await join("P9", 400);
+  const playing = { code, token: guest.token, phase: "write", round: 1 };
+  await post("visibility", { ...playing, public: false }, 400);
+  await post("reset", playing);
+  assert.equal((await post("list")).rooms[0].code, code);
+});
+
 test("only the lobby host can change the room's prompt sets", async (t) => {
   const post = await server(t);
   const invalid = [

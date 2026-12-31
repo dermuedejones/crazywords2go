@@ -88,6 +88,97 @@ function game(debug = false) {
   return { r, host, send };
 }
 
+function finalScore(bots = 0) {
+  const { r, host, send } = game(bots > 0);
+  const guest = join(r, "Jo");
+  const third = join(r, "Sam");
+  r.code = "ABCDE";
+  r.public = true;
+  send("sets", 0, { sets: ["base"], excludeRed: true });
+  send("start", 0, { bots, pace: "manual" });
+  r.round = 6;
+  host.clip = "last clip";
+  for (const p of r.players) send("word", 0, { word: p.tiles[0] }, p);
+  const votes = r.players.map((p) => p.answer);
+  for (const p of r.players) send("vote", 0, { votes }, p);
+  for (let i = 0; i < votes.length * (votes.length + 1); i++) send("next");
+  assert.equal(r.phase, "end");
+  const agree = (p, ready = true) => send("rematch", 100, { ready }, p);
+  return { r, host, guest, third, send, agree };
+}
+
+test("a rematch needs each human's consent and starts exactly once", () => {
+  const { r, host, guest, third, agree } = finalScore(1);
+  const seats = () =>
+    r.players.map(({ name, token, avatar, bot }) => ({
+      name, token, avatar: { ...avatar }, bot,
+    }));
+  const original = seats();
+  for (const invalid of ["yes", 1, null])
+    assert.throws(() => agree(host, invalid));
+  assert.throws(() => agree(r.players[3]));
+  agree(guest);
+  assert.equal(view(r, host).players[1].rematch, true);
+  agree(guest, false);
+  agree(host);
+  agree(third);
+  assert.equal(r.phase, "end");
+  assert.equal(view(r, third).players[1].rematch, false);
+  assert(host.score > 0 && host.clip);
+  agree(guest);
+  assert.equal(r.phase, "write");
+  assert.equal(r.round, 1);
+  assert.deepEqual(seats(), original);
+  assert.equal(r.code, "ABCDE");
+  assert.equal(r.public, true);
+  assert.equal(r.pace, "manual");
+  assert.equal(r.cards.length + r.deck.length, 105);
+  for (const p of r.players) {
+    assert.equal(p.score, 0);
+    assert(!p.word && !p.clip && !p.votes && !p.rematch);
+  }
+  assert.throws(() => agree(host));
+  assert.throws(() =>
+    act(r, guest, { type: "rematch", phase: "end", round: 6, ready: true }),
+  );
+});
+
+test("an exiting host stays on the scoreboard but loses the seat and token", () => {
+  const { r, host, guest, third, send, agree } = finalScore(1);
+  const { token, score } = host;
+  agree(guest);
+  send("leave");
+  const s = view(r, guest);
+  assert.equal(s.players[0].left, true);
+  assert.equal(s.players[0].score, score);
+  assert.equal(s.host, 1);
+  assert(!r.players.some((p) => p.token === token));
+  assert.throws(() => agree(host));
+  assert.throws(() => send("reset", 0, {}, third));
+  send("reset", 0, {}, guest);
+  assert.equal(r.phase, "lobby");
+  assert.deepEqual(r.players, [guest, third]);
+  assert(!guest.rematch);
+});
+
+for (const bots of [0, 1])
+  test(`a departure leaves ${bots ? "enough" : "too few"} for a rematch`, () => {
+    const { r, host, guest, third, send, agree } = finalScore(bots);
+    agree(host);
+    agree(guest);
+    send("leave", 0, {}, third);
+    assert.equal(r.phase, bots ? "write" : "lobby");
+    assert.equal(r.round, bots ? 1 : 0);
+    assert.equal(r.players.length, 2 + bots);
+    assert(!r.players.includes(third));
+  });
+
+test("a finished room cannot be left with only bots", () => {
+  const { r, host, guest, third, send } = finalScore(2);
+  for (const p of [host, guest, third]) send("leave", 0, {}, p);
+  assert.equal(r.players.length, 0);
+});
+
 test("players and bots can use umlauts, but only from their own tiles", () => {
   const { r, host, send } = game(true);
   send("start");
@@ -457,6 +548,12 @@ for (const bots of [2, 7])
     }
     assert.equal(r.phase, "end");
     assert.equal(r.nextAt, null);
+    send("rematch", 50000, { ready: true });
+    assert.equal(r.phase, "write");
+    assert.equal(r.auto, true);
+    assert.equal(r.players.length, n);
+    tick(r, r.nextAt);
+    assert.equal(r.phase, "vote");
     send("reset");
     assert.equal(view(r, host).auto, false);
     assert.deepEqual(view(r, host).sets, sets);

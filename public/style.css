@@ -265,6 +265,44 @@ dialog::backdrop {
   width: max-content;
   max-width: 90%;
 }
+#connection:not(:empty) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  margin: 0 auto 12px;
+  width: fit-content;
+  max-width: 94%;
+  padding: 4px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  background: #c5f6df;
+  color: #12583f;
+  font-size: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+#connection:not(:empty)::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#connection:not([data-status="connected"]),
+#connection[data-fresh] {
+  position: sticky;
+  top: 6px;
+  z-index: 3;
+}
+#connection[data-status="checking"] {
+  background: #ffe997;
+  color: #654500;
+}
+#connection[data-status="retrying"] {
+  background: #ffddde;
+  color: #8d1933;
+}
 .game {
   padding: 22px;
 }

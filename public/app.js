@@ -15,6 +15,8 @@ import {
 } from "./profile.js";
 import { tableHTML, arrangeSeats } from "./table.js";
 import { setSummary, pickSets } from "./set-picker.js";
+import { directory, refreshRooms, rematchPanel, visibility } from "./rooms.js";
+import { setupChat } from "./chat.js";
 
 const $ = (q) => document.querySelector(q),
   main = $("main");
@@ -39,15 +41,38 @@ const icon = (k) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
 let code = new URLSearchParams(location.search).get("room") || "",
   token = roomToken(code);
-let polling = false,
+let polling,
   state,
   joining = !!code,
   busy = false,
   draft = [],
   votes = [],
   timer,
-  seq = 0,
   deadline;
+const connection = $("#connection");
+let recoveryTimer;
+function setConnection(status) {
+  const before = connection.dataset.status;
+  if (before === status) return;
+  clearTimeout(recoveryTimer);
+  connection.dataset.status = status;
+  const recovered = status === "connected" && !!before && !!state;
+  connection.toggleAttribute("data-fresh", recovered);
+  if (recovered) {
+    connection.textContent =
+      before === "retrying" ? "Wieder verbunden" : "Spielstand aktuell";
+    recoveryTimer = setTimeout(() => {
+      connection.removeAttribute("data-fresh");
+      connection.textContent = "Verbunden";
+    }, 3000);
+  } else {
+    connection.textContent = {
+      checking: "Verbindung wird geprüft …",
+      retrying: "Verbinde erneut …",
+      connected: "Verbunden",
+    }[status];
+  }
+}
 const debugEnabled = document.documentElement.hasAttribute("data-debug");
 function notice(msg) {
   $("#toast").textContent = msg;
@@ -61,6 +86,7 @@ const layoutKey = "crazywords.table";
 let table = false;
 let profile = loadProfile();
 let newRoom = { sets: ["base"], excludeRed: false };
+let publicRoom = false;
 try {
   table = localStorage.getItem(layoutKey) === "on";
 } catch {
@@ -95,7 +121,7 @@ function remember(name, avatar) {
   }
 }
 function showProfile() {
-  $("#edit-avatar").innerHTML = avatarHTML(profile.avatar) + "Avatar ändern";
+  $("#edit-avatar").innerHTML = avatarHTML(profile.avatar) + "<span>Avatar<span> ändern</span></span>";
   $("#forget-profile").hidden = !profile.name && !profile.avatar;
 }
 // Don't re-submit a photo deleted in another tab. Leave active rooms alone.
@@ -131,19 +157,30 @@ function home(name = profile.name) {
   <path fill="#ffda50" d="M463 112l-26 35 19-2-9 37 36-49-20 3 16-27z"/>
   <path d="M111 37l-9-18m-4 32L76 40m339 27 18-21m-9 35 31-9M51 137q-10 33 12 15t7 10q-8 16 11 8" fill="none"/>
   </svg></section>
+  <div class="home-actions">
   <form class="card">
-  <button type="button" id="edit-avatar"></button>
+  <div class="home-shortcuts">
+    <button type="button" id="edit-avatar" aria-label="Avatar ändern"></button>
+    <button type="button" id="jump-rooms" aria-controls="room-list" hidden>Offene Spiele <b></b>${icon("arrow")}</button>
+  </div>
   <label for="name">Dein Name</label><div class="input">${icon("user")}<input id="name" maxlength="18" placeholder="Spitzname eingeben" required autocomplete="nickname" value="${esc(name)}"></div>
-  ${joining ? `<label for="code">Raumcode</label><div class="input"><input id="code" maxlength="5" required pattern="[a-zA-Z]{5}" placeholder="ABCDE" value="${esc(code)}"></div>` : setSummary(newRoom)}
+  ${joining ? `<label for="code">Raumcode</label><div class="input"><input id="code" maxlength="5" required pattern="[a-zA-Z]{5}" placeholder="ABCDE" value="${esc(code)}"></div>` : setSummary(newRoom) + visibility(publicRoom)}
   <button class="primary">${icon(joining ? "login" : "plus")}${joining ? "Raum beitreten" : "Raum erstellen"}</button>
   <div class="divider">oder</div>
   <button type="button" id="toggle">${icon(joining ? "plus" : "login")}${joining ? "Raum erstellen" : "Raum beitreten"}</button>
   </form>
   <button type="button" class="link" id="forget-profile" hidden>Profil löschen</button>
   <footer>${icon("group")} 3–8 Spieler <small>•</small> ${icon("clock")} 6 Runden</footer>
-  ${debugEnabled ? '<button id="test">Testspiel mit Bots</button>' : ""}`;
+  ${debugEnabled && !joining ? '<button id="test">Testspiel mit Bots</button>' : ""}
+  </div>
+  ${directory}`;
   showProfile();
+  refreshRooms(request);
   $("#edit-avatar").onclick = editProfile;
+  $("#jump-rooms").onclick = () => {
+    $("#open-title").focus({ preventScroll: true });
+    $(".directory").scrollIntoView({ block: "nearest" });
+  };
   $("#forget-profile").onclick = () => {
     if (
       busy ||
@@ -158,7 +195,7 @@ function home(name = profile.name) {
     $("#name").focus();
     notice("Profil in diesem Browser gelöscht.");
   };
-  if (debugEnabled)
+  if ($("#test"))
     $("#test").onclick = () => {
       send("create", {
         debug: true,
@@ -177,73 +214,151 @@ function home(name = profile.name) {
     send(joining ? "join" : "create", { name: $("#name").value.trim() });
   };
 }
-function exit() {
+
+// Only visible home screens need to refresh open games.
+setInterval(() => {
+  if (!token && !document.hidden) refreshRooms(request);
+}, 5000);
+function exit(ended = false) {
   roomToken(code, null);
-  location.replace("/");
+  token = "";
+  location.replace(ended ? "/?session=ended" : "/");
 }
-async function request(data) {
-  const res = await fetch("/api", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, token, ...data }),
-    signal: AbortSignal.timeout(data.clip ? 15000 : 6000),
-  });
-  return res.json();
+
+async function request(data, controller = new AbortController()) {
+  const timeout = setTimeout(() => controller.abort(), data.clip ? 15000 : 6000);
+  try {
+    const res = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, token, ...data }),
+      signal: controller.signal,
+    });
+    if (!res.ok && res.status !== 400) throw new Error("Server unavailable");
+    const body = await res.json();
+    if (res.status === 400 && !body.error) throw new Error("Invalid response");
+    return body;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// Chat has its own request so posting never cancels a game action or a poll.
+let since = 0;
+const updateChat = setupChat(async (text) => {
+  try {
+    const s = await request({ type: "chat", text, since });
+    if (s.error) return s.error;
+    receiveChat(s);
+    return null;
+  } catch {
+    if (token) refreshConnection();
+    return "Senden nicht bestätigt. Prüfe vor dem erneuten Senden, ob die Nachricht angekommen ist.";
+  }
+});
+function receiveChat(s) {
+  const messages = s.chat.filter((message) => message.id > since);
+  updateChat(messages, s.players[s.me].name);
+  if (messages.length) since = messages.at(-1).id;
+  // A chat message alone must not redraw the board or interrupt audio.
+  delete s.chat;
+}
+
+function cancelPoll() {
+  polling?.abort();
+  polling = undefined;
 }
 
 async function send(type, data = {}) {
-  if (busy || (polling && type === "poll")) return;
-  const poll = type === "poll",
-    id = ++seq;
-  if (!poll) busy = true;
-  else polling = true;
+  const poll = type === "poll";
+  if (busy || (poll && polling)) return;
+  const controller = new AbortController();
+  if (poll) polling = controller;
+  else {
+    cancelPoll();
+    busy = true;
+  }
+  let s;
   try {
-    const s = await request({
-      type,
-      ...(type === "create" ? newRoom : {}),
-      avatar: type === "create" || type === "join" ? profile.avatar : undefined,
-      round: state?.round,
-      phase: state?.phase,
-      step: state?.step,
-      ...data,
-    });
-    if (id !== seq) return;
+    s = await request(
+      {
+        type,
+        since,
+        ...(type === "create" ? { ...newRoom, public: publicRoom } : {}),
+        avatar: type === "create" || type === "join" ? profile.avatar : undefined,
+        round: state?.round,
+        phase: state?.phase,
+        step: state?.step,
+        ...data,
+      },
+      controller,
+    );
+    if (poll && polling !== controller) return;
     if (s.error) {
-      if (poll) return exit();
+      if (token && s.sessionEnded) return exit(true);
+      if (poll) throw new Error("No room state");
       return notice(s.error);
     }
     if (type === "leave") return exit();
-    if (s.token) {
-      const me = s.players[s.me];
-      remember(me.name, profile.avatar ?? me.avatar);
-      token = s.token;
-      code = s.code;
-      roomToken(code, token);
-      history.replaceState(null, "", "/?room=" + code);
-      delete s.token;
-    }
-    if (s.nextAt) {
-      deadline = performance.now() + s.nextAt - s.serverNow;
-      delete s.serverNow;
-    }
-    if (JSON.stringify(s) === JSON.stringify(state)) return true;
-    if (s.phase !== state?.phase || s.round !== state?.round) {
-      if (s.round !== state?.round) clips.clear();
-      draft = [];
-      votes = s.players.map((_, i) => (i === s.me ? s.answer : null));
-      scrollTo(0, 0);
-    } else if (s.author !== state?.author) scrollTo(0, 0);
-    const previous = state;
-    playReveal(state, s);
-    state = s;
-    render(previous);
-    return true;
+    if (!s.phase || !s.players?.[s.me] || !Array.isArray(s.chat))
+      throw new Error("Invalid state");
   } catch {
-    notice("Verbindung unterbrochen. Versuche es erneut.");
+    if (poll && polling !== controller) return;
+    if (token) setConnection("retrying");
+    if (!poll)
+      notice(
+        token
+          ? "Aktion nicht bestätigt. Prüfe den Spielstand nach der Wiederverbindung."
+          : "Server nicht erreichbar. Bitte versuche es erneut.",
+      );
+    return;
   } finally {
     if (!poll) busy = false;
-    else polling = false;
+    else if (polling === controller) polling = undefined;
   }
+  return applyState(s);
+}
+
+function applyState(s) {
+  setConnection("connected");
+  if (s.token) {
+    const me = s.players[s.me];
+    remember(me.name, profile.avatar ?? me.avatar);
+    token = s.token;
+    code = s.code;
+    roomToken(code, token);
+    history.replaceState(null, "", "/?room=" + code);
+    delete s.token;
+  }
+  receiveChat(s);
+  if (s.nextAt) {
+    deadline = performance.now() + s.nextAt - s.serverNow;
+    delete s.serverNow;
+  }
+  if (JSON.stringify(s) === JSON.stringify(state)) return true;
+  if (s.phase !== state?.phase || s.round !== state?.round) {
+    if (s.round !== state?.round) clips.clear();
+    draft = [];
+    votes = s.players.map((_, i) => (i === s.me ? s.answer : null));
+    scrollTo(0, 0);
+  } else if (s.author !== state?.author) scrollTo(0, 0);
+  const previous = state;
+  // A vote should not restart the winners' animation or interrupt a clip.
+  if (s.phase === "end" && previous?.phase === "end" &&
+      JSON.stringify(s, omitRematch) === JSON.stringify(previous, omitRematch)) {
+    const focus = document.activeElement?.closest(".rematch button")?.dataset.action;
+    previous.players = s.players;
+    $(".rematch").outerHTML = rematchPanel(s, esc);
+    if (focus) $(`.rematch [data-action="${focus}"]`)?.focus({ preventScroll: true });
+    return true;
+  }
+  playReveal(state, s);
+  state = s;
+  render(previous);
+  return true;
+}
+function omitRematch(key, value) {
+  return key === "rematch" ? undefined : value;
 }
 const btn = (action, label, cls = "primary") =>
   `<button class="${cls}" data-action="${action}">${label}</button>`;
@@ -372,7 +487,7 @@ function scoreboard(s) {
       return `<li class="standing${rank === 1 ? " leader" : ""}">
       <b class="place">${rank}.</b>
       ${avatarHTML(p.avatar)}
-      <span class="score-name">${esc(p.name)}${index === s.me ? " (du)" : ""}<small>${word(p)}</small></span>
+      <span class="score-name">${esc(p.name)}${index === s.me ? " (du)" : ""}<small>${word(p)}${p.left ? " · gegangen" : ""}</small></span>
       ${p.hasClip ? `<button class="replay" disabled data-replay="${index}" aria-label="Aussprache von ${esc(p.name)} anhören">${icon("play")}</button><audio data-clip="${index}" preload="metadata"></audio>` : ""}
       <b class="total">${p.score}</b>
     </li>`;
@@ -449,7 +564,7 @@ function lobby(s) {
     <h3>Mitspieler · ${n}/8</h3>
     ${players.map((p, i) => `<div class="row player">${avatarHTML(p.avatar)}<span>${esc(p.name)}${i === me ? " (du)" : ""}</span>${i === 0 ? "<small>Spielleitung</small>" : ""}</div>`).join("")}`
     }`;
-  html += setSummary(s, me === 0);
+  html += setSummary(s, me === 0) + visibility(s.public, me === 0);
   if (me === 0) {
     if (debug) {
       html += `<label class="row">Bots<select id="bots">${Array.from(
@@ -530,10 +645,7 @@ function render(previous) {
     html = scoreboard(s);
     if (phase === "scores")
       html += s.auto ? "<p>Nächste Runde …</p>" : advance("Nächste Runde");
-    else
-      html += host
-        ? btn("reset", "Neue Partie")
-        : btn("exit", "Zur Startseite", "");
+    else html += rematchPanel(s, esc);
   }
   const results = ["reveal", "scores", "end"].includes(phase);
   document.body.classList.toggle("results-page", results);
@@ -562,8 +674,22 @@ function render(previous) {
   setupClips(s);
   countdown();
 }
-main.onchange = (e) => {
-  if (e.target.id === "pace") {
+main.onchange = async (e) => {
+  if (e.target.id === "public-room") {
+    const checked = e.target.checked;
+    if (state) {
+      e.target.disabled = true;
+      if (!(await send("visibility", { public: checked }))) {
+        e.target.checked = state.public;
+        e.target.disabled = false;
+      }
+      $("#public-room")?.focus({ preventScroll: true });
+    } else {
+      publicRoom = checked;
+      $(".visibility").outerHTML = visibility(checked);
+      $("#public-room").focus({ preventScroll: true });
+    }
+  } else if (e.target.id === "pace") {
     selectedPace = e.target.value;
     $("#pace-hint").textContent = paceHints[selectedPace];
   } else if (e.target.id === "bots") {
@@ -580,6 +706,17 @@ main.onchange = (e) => {
 main.onclick = async (e) => {
   const b = e.target.closest("button");
   if (!b || busy || b.closest("#voice")) return;
+  if (!state && b.id === "refresh-rooms") return refreshRooms(request);
+  if (!state && b.dataset.room) {
+    const name = $("#name").value.trim();
+    if (!name) {
+      $("#name").focus();
+      return notice("Gib zuerst deinen Namen ein.");
+    }
+    const joined = await send("join", { code: b.dataset.room, name, fromList: true });
+    if (!joined) refreshRooms(request);
+    return;
+  }
   if (b.dataset.action === "sets") {
     pickSets(state ?? newRoom, (selection) => {
       if (state) return send("sets", selection);
@@ -593,6 +730,8 @@ main.onclick = async (e) => {
   if (b.hasAttribute("data-replay")) return replay(b);
   const a = b.dataset.action;
   if (a === "profile") return editProfile();
+  if (a === "rematch")
+    return send(a, { ready: !state.players[state.me].rematch });
   if (a === "start" || a === "simulate")
     return send("start", {
       pace: $("#pace").value,
@@ -622,8 +761,7 @@ main.onclick = async (e) => {
       prompt("Einladungslink", invitation(state));
     }
     return;
-  } else if (a === "exit") return exit();
-  else if (
+  } else if (
     a === "reset" &&
     state.phase !== "end" &&
     !confirm("Spiel für alle abbrechen und Punkte löschen?")
@@ -632,13 +770,32 @@ main.onclick = async (e) => {
   else return send(a);
   render();
 };
-if (token) send("poll");
-else home();
+if (!token) {
+  home();
+  if (new URLSearchParams(location.search).get("session") === "ended") {
+    history.replaceState(null, "", "/");
+    notice("Raum oder Sitzung beendet. Bitte tritt erneut bei.");
+  }
+} else setConnection("checking");
+
+// Only the read-only poll can be superseded. Never repeat a word, vote or chat.
+function refreshConnection() {
+  cancelPoll();
+  if (document.hidden) return;
+  if (!token) return refreshRooms(request);
+  if (connection.dataset.status !== "retrying") setConnection("checking");
+  send("poll");
+}
+document.addEventListener("visibilitychange", refreshConnection);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) refreshConnection();
+});
+window.addEventListener("online", refreshConnection);
+window.addEventListener("offline", refreshConnection);
 function pollRoom() {
-  if (token) send("poll");
-  setTimeout(
-    pollRoom,
-    state?.auto ? 160 : state?.phase === "reveal" ? 450 : 1200,
-  );
+  if (token && !document.hidden) send("poll");
+  const fast = !document.hidden && connection.dataset.status === "connected";
+  const delay = state?.auto ? 160 : state?.phase === "reveal" ? 450 : 1200;
+  setTimeout(pollRoom, fast ? delay : 1200);
 }
 pollRoom();

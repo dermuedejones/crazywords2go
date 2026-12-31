@@ -28,8 +28,12 @@ const themes = {
   },
 };
 
-function badge(id) {
+export function badge(id) {
   return `<span aria-hidden="true" class="set-badge ${id}"><svg viewBox="0 0 32 32">${themes[id].art}</svg></span>`;
+}
+
+export function setTitles(sets) {
+  return sets.map((id) => themes[id].title).join(" + ");
 }
 
 function totals({ sets, excludeRed }) {
@@ -49,7 +53,7 @@ export function setSummary(selection, editable = true) {
   return `<${tag} class="set-summary" ${attrs}>
     ${badge(sets[0])}
     <span><small>Aufgabensets · ${count} Karten${excludeRed && red ? " · ohne&nbsp;Rot" : ""}</small>
-    ${sets.map((id) => themes[id].title).join(" + ")}</span>
+    ${setTitles(sets)}</span>
     ${editable ? '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' : ""}
   </${tag}>`;
 }
