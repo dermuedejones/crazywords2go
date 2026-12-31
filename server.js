@@ -202,6 +202,14 @@ function api(a) {
   if (state.nextAt) state.serverNow = Date.now();
   return state;
 }
+
+function localRequest(req) {
+  return (
+    req.socket.remoteAddress === "127.0.0.1" &&
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host)
+  );
+}
+
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
@@ -212,6 +220,13 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/api/health") {
+      const forwarded = Object.keys(req.headers).some((key) =>
+        /^(forwarded$|x-forwarded-|x-real-ip$|via$)/i.test(key),
+      );
+      if (!localRequest(req) || forwarded) {
+        res.writeHead(403).end();
+        return;
+      }
       if (req.method !== "GET") {
         res.writeHead(405, { Allow: "GET" }).end();
         return;
@@ -225,7 +240,6 @@ const server = createServer(async (req, res) => {
           status: "ok",
           version,
           uptimeSeconds: Math.floor(process.uptime()),
-          activeRooms: rooms.size,
         }),
       );
     }
@@ -257,11 +271,7 @@ const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     const state = api(JSON.parse(body));
     // Keep LAN addresses private to browsers running on the server computer.
-    if (
-      state.phase === "lobby" &&
-      req.socket.remoteAddress === "127.0.0.1" &&
-      /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host)
-    ) {
+    if (state.phase === "lobby" && localRequest(req)) {
       state.addresses = addresses;
     }
     res.end(JSON.stringify(state));

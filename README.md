@@ -109,9 +109,7 @@ Für einen anderen Port oder den Testmodus öffne mit `sudo nano /etc/default/cr
 
 ### Serverstatus für Pi2help
 
-Mit `curl -fsS http://127.0.0.1:3000/api/health` prüfst du auf dem Pi, ob der Spielserver antwortet. Passe bei Bedarf den Port an. `GET /api/health` liefert allen, die den Server erreichen, `app` (`crazywords2go`), `status` (`ok`), die laufende `version`, die Prozesslaufzeit in Sekunden (`uptimeSeconds`) und die Zahl der noch gespeicherten Räume (`activeRooms`).
-
-Auch private Räume und laufende Partien zählen mit. Warte vor einem Neustart, bis `activeRooms` auf `0` steht. Die Abfrage hält keine Räume offen und gibt weder Raumcodes noch Namen oder Spielinhalte aus.
+Mit `curl -fsS http://127.0.0.1:3000/api/health` prüfst du direkt auf dem Pi, ob der Spielserver antwortet. Passe bei Bedarf den Port an. `GET /api/health` ist nur lokal verfügbar und liefert ausschließlich `app` (`crazywords2go`), `status` (`ok`), die laufende `version` und die Prozesslaufzeit in Sekunden (`uptimeSeconds`).
 
 ## ZIP manuell entpacken und starten
 

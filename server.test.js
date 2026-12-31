@@ -52,12 +52,12 @@ async function server(t) {
   return post;
 }
 
-test("health reports the running version and room count without game data", async (t) => {
+test("local health reports only service details, even with an open room", async (t) => {
   const post = await server(t);
   const { version } = JSON.parse(
     readFileSync(new URL("./package.json", import.meta.url), "utf8"),
   );
-  async function checkHealth(activeRooms) {
+  async function checkHealth() {
     const res = await post.health();
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type"), /^application\/json\b/);
@@ -71,34 +71,19 @@ test("health reports the running version and room count without game data", asyn
       status: "ok",
       version,
       uptimeSeconds,
-      activeRooms,
     });
   }
-  await checkHealth(0);
-  const { code, token } = await post("create", { name: "Anna" });
-  await post("join", { code, name: "Ben" });
-  await post("join", { code, name: "Leo" });
-  await post("start", { code, token, phase: "lobby", round: 0 });
-  await post("chat", { code, token, text: "Hallo!" });
-  const before = await post("poll", { code, token });
-  await checkHealth(1);
-  const lobby = await post("create", { name: "Mia", public: true });
-  await checkHealth(2);
-  const rejected = await post.health({
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "create", name: "Leo" }),
-  });
+  await checkHealth();
+  await post("create", { name: "Anna" });
+  await checkHealth();
+  const rejected = await post.health({ method: "POST" });
   assert.equal(rejected.status, 405);
   assert.equal(rejected.headers.get("allow"), "GET");
-  await post("leave", {
-    code: lobby.code,
-    token: lobby.token,
-    phase: "lobby",
-    round: 0,
-  });
-  await checkHealth(1);
-  assert.deepEqual(await post("poll", { code, token }), before);
+  for (const header of ["Forwarded", "X-Forwarded-For", "X-Real-IP", "Via"]) {
+    const res = await post.health({ headers: { [header]: "192.168.1.20" } });
+    assert.equal(res.status, 403);
+    assert.equal(await res.text(), "");
+  }
 });
 
 test("room chat is private to the seats present when a message was sent", async (t) => {
