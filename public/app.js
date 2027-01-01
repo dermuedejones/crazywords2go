@@ -532,22 +532,44 @@ const paceHints = {
 let selectedAddress = "auto",
   selectedBots,
   selectedPace;
-let links = shareLinks();
+let links, checkingAddresses = false;
 
 async function refreshAddresses() {
+  if (checkingAddresses) return;
+  checkingAddresses = true;
+  let data = shareLinks();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1800);
   try {
-    const response = await fetch("/api/share-addresses", { redirect: "error" });
-    if (!response.ok) return;
-    const data = shareLinks(await response.json());
-    if (JSON.stringify(data) === JSON.stringify(links)) return;
-    links = data;
-    if (state?.phase === "lobby") $(".invite").innerHTML = invitationPanel(state);
+    const response = await fetch("/api/share-addresses", {
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.ok) data = shareLinks(await response.json());
   } catch {
-    // Keep the current QR code when a standalone proxy blocks discovery.
+    // Use the ordinary standalone links when a proxy blocks discovery.
+  } finally {
+    clearTimeout(timeout);
+    checkingAddresses = false;
   }
+  if (JSON.stringify(data) === JSON.stringify(links)) return;
+  links = data;
+  if (state?.phase === "lobby") $(".invite").innerHTML = invitationPanel(state);
+}
+
+// Pick up a rename or a change to the LAN proxy in an already open lobby.
+setInterval(() => {
+  if (!document.hidden && state?.phase === "lobby") refreshAddresses();
+}, 15000);
+
+function invitationAddress(link) {
+  const url = new URL(link);
+  return url.protocol === "https:" ? url.origin : url.host;
 }
 
 function invitationPanel(s) {
+  // Avoid briefly displaying a QR code for the backend before discovery.
+  if (!links) return '<small role="status">Spieladresse wird geprüft …</small>';
   const options = invitations(s, location.origin, links);
   const { id, link } =
     options.find((x) => x.id === selectedAddress) ?? options[0];
@@ -559,7 +581,7 @@ function invitationPanel(s) {
   return `<img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
     <div>
       ${choices.length > 1 ? `<label>Adresse für Gäste<select id="address">${choices.join("")}</select></label>` : ""}
-      <small aria-live="polite">${esc(new URL(link).host)}</small>
+      <small aria-live="polite">${esc(invitationAddress(link))}</small>
       ${btn("copy", "Link kopieren", "")}
     </div>`;
 }
@@ -720,7 +742,7 @@ main.onchange = async (e) => {
     selectedAddress = e.target.value;
     const link = invitation(state);
     $(".qr").src = "/qr?link=" + encodeURIComponent(link);
-    $(".invite small").textContent = new URL(link).host;
+    $(".invite small").textContent = invitationAddress(link);
   } else if (e.target.matches("select[data-i]")) {
     votes[e.target.dataset.i] =
       e.target.value === "" ? null : Number(e.target.value);

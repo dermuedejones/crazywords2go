@@ -12,16 +12,21 @@ Die Liste aktualisiert sich alle fünf Sekunden. Sie zeigt den Raumcode, die Anz
 
 ## Gäste im WLAN oder per WireGuard einladen
 
-In der Lobby ändert **Adresse für Gäste** den QR-Code und den Link unter **Link kopieren** gleichzeitig. Die Auswahl erscheint, sobald mehrere Adressen verfügbar sind. Der Raum bleibt derselbe. Du kannst erst den Link fürs WLAN teilen und danach auf VPN umschalten.
+In der Lobby ändert **Adresse für Gäste** den QR-Code und den Link unter **Link kopieren** gleichzeitig. Die Auswahl erscheint, sobald mehrere Adressen verfügbar sind. Mit Pi2help ab 1.12 kannst du einen einzigen Link wie `http://words.home.arpa/?room=ABCDE` mit Gästen im WLAN und im VPN teilen. Der Raumcode bleibt gleich.
 
 | Auswahl | Wann passt sie? |
 | --- | --- |
-| **Automatisch** | Die Gäste nutzen denselben Zugang wie du. Der Link übernimmt die Adresse aus dem Browser. Auf dem Server selbst bevorzugt das Spiel bei `localhost` die Heimnetzadresse. |
+| **Automatisch** | Das Spiel bevorzugt die von Pi2help bestätigte gemeinsame Adresse mit demselben Protokoll (HTTP oder HTTPS). Sonst übernimmt es die Browseradresse. Auf dem Server selbst verwendet es bei `localhost` möglichst die Heimnetzadresse. |
+| **LAN + VPN** | Die Gäste verwenden den Pi als DNS-Server im Heimnetz oder im aktiven Tunnel. Beide Gruppen öffnen dieselbe HTTP-Adresse. |
+| **LAN + VPN · HTTPS** | HTTPS ist in Pi2help eingerichtet und alle Empfänger vertrauen der privaten Zertifizierungsstelle. Die Einladung verwendet denselben Namen mit `https://`. |
+| **Diese Adresse** | Du möchtest die aktuelle Browseradresse teilen, falls „Automatisch“ einen anderen Namen wählt. |
 | **Heimnetz** | Die Gäste sind im selben WLAN wie der Pi. Das Spiel verwendet die in Pi2help hinterlegte Adresse. |
 | **VPN · Name** | Die Gäste haben WireGuard aktiviert und nutzen Pi2help als DNS-Server. |
 | **VPN · IP** | Der Tunnel ist aktiv, aber der Name funktioniert nicht. Der Link führt direkt zu `http://10.77.0.1:18081/`. |
 
-Der QR-Code enthält nur die Spieladresse mit dem Raumcode. Gäste brauchen vor dem Öffnen eines VPN-Links ein eigenes, aktives WireGuard-Profil. Du musst den Spielport am Router nicht freigeben.
+Für **LAN + VPN** aktiviere in Pi2help unter **Einstellungen → Lokale Namen** LAN-DNS und prüfe die Nginx-Route für Crazy Words. Nginx nimmt im Heimnetz Anfragen auf Port 80 an und leitet sie standardmäßig an `127.0.0.1:3000` weiter. Im VPN führt derselbe Name zum Spiele-Gateway. Die Spielleitung kann die Lobby unter der bisherigen Adresse offen lassen. Die Einladung wird auch nach dem Umbenennen automatisch aktualisiert.
+
+Der QR-Code enthält nur die Spieladresse mit dem Raumcode. Gäste brauchen für den Zugriff von unterwegs ein eigenes, aktives WireGuard-Profil. Bei pausiertem Tunnel funktioniert der gemeinsame Name weiterhin im Heimnetz. Lass den Spielport am Router geschlossen.
 
 ## Raumchat
 
@@ -128,9 +133,9 @@ Für einen anderen Port oder den Testmodus öffne mit `sudo nano /etc/default/cr
 
 Mit `curl -fsS http://127.0.0.1:3000/api/health` prüfst du direkt auf dem Pi, ob der Spielserver antwortet. Passe bei Bedarf den Port an. `GET /api/health` ist nur lokal verfügbar und liefert ausschließlich `app` (`crazywords2go`), `status` (`ok`), die laufende `version` und die Prozesslaufzeit in Sekunden (`uptimeSeconds`).
 
-Ab Pi2help 1.10 fragt der Spielserver beim Öffnen der Lobby `http://127.0.0.1:8088/api/vpn-links` ab. Verwende bei einem anderen Hub-Port z. B. `PI2HELP_PORT=8090` in `/etc/default/crazywords2go` (1024–65535). Der Spielserver folgt keinen Weiterleitungen, wartet höchstens 900 ms und speichert das Ergebnis fünf Sekunden. Ohne Pi2help funktionieren die aktuelle Browseradresse und die lokalen Netzwerkadressen weiterhin.
+Ab Pi2help 1.10 fragt der Spielserver `http://127.0.0.1:8088/api/vpn-links` ab. Eine sichtbare Lobby prüft die Adressen beim Öffnen und alle 15 Sekunden. Verwende bei einem anderen Hub-Port z. B. `PI2HELP_PORT=8090` in `/etc/default/crazywords2go` (1024–65535). Der Spielserver folgt keinen Weiterleitungen, wartet höchstens 900 ms und speichert das Ergebnis fünf Sekunden. Ohne Pi2help funktionieren die aktuelle Browseradresse und die lokalen Netzwerkadressen weiterhin.
 
-Über `GET /api/share-addresses` können Gäste die öffentliche Spieladresse fürs Heimnetz (`lan`) sowie die aktiven VPN-Adressen (`dns`, `ip`) abrufen. Fehlende Adressen sind `null`. Wähle in Pi2help als Spieladresse eine HTTP(S)-Adresse ohne Pfad oder Anmeldedaten. Die Liste der Netzwerkschnittstellen bleibt dem lokalen Browser vorbehalten.
+Über `GET /api/share-addresses` können Gäste die Spieladresse fürs Heimnetz (`lan`), die gemeinsamen Adressen (`shared`, `https`) sowie die aktiven VPN-Adressen (`dns`, `ip`) abrufen. Fehlende Adressen sind `null`. Wähle in Pi2help als Spieladresse eine HTTP(S)-Adresse ohne Pfad oder Anmeldedaten. Die Liste der Netzwerkschnittstellen bleibt dem lokalen Browser vorbehalten.
 
 ## ZIP manuell entpacken und starten
 
