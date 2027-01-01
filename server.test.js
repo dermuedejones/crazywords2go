@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 
 function wav(samples) {
   const b = Buffer.alloc(44 + samples * 2);
@@ -21,12 +22,12 @@ function wav(samples) {
   return "data:audio/wav;base64," + b.toString("base64");
 }
 
-async function server(t) {
+async function server(t, hubPort = "0") {
   const child = spawn(
     process.execPath,
     ["server.js", "--local", "--no-update"],
     {
-      env: { ...process.env, PORT: "0" },
+      env: { ...process.env, PORT: "0", PI2HELP_PORT: String(hubPort) },
       stdio: ["ignore", "pipe", "inherit"],
     },
   );
@@ -49,8 +50,90 @@ async function server(t) {
     return res.json();
   };
   post.health = (options) => fetch(endpoint + "/health", options);
+  post.share = (options) => fetch(endpoint + "/share-addresses", options);
+  post.qr = (url) => fetch(new URL("/qr?link=" + encodeURIComponent(url), endpoint));
   return post;
 }
+
+async function hub(t, handler) {
+  const local = createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    handler(req, res);
+  });
+  local.listen(0, "127.0.0.1");
+  await once(local, "listening");
+  t.after(() => local.close());
+  return local.address().port;
+}
+
+test("share discovery reads the game origins only, including via the proxy", async (t) => {
+  const links = {
+    lan: "http://pi2helpthisman.local:3000/",
+    dns: "http://words.home.arpa/",
+    ip: "http://10.77.0.1:18081/",
+  };
+  let hits = 0;
+  const port = await hub(t, (req, res) => {
+    hits++;
+    assert.equal(req.method, "GET");
+    assert.equal(req.url, "/api/vpn-links");
+    assert.equal(req.headers.cookie, undefined);
+    assert.equal(req.headers["x-forwarded-host"], undefined);
+    res.end(JSON.stringify({
+      enabled: true,
+      crazywords2go: { ...links, token: "secret" },
+      kickerboard: { ip: "http://10.77.0.1:18080/" },
+    }));
+  });
+  const post = await server(t, port);
+  const response = await post.share({
+    headers: { Cookie: "token=abc", "X-Forwarded-Host": "words.home.arpa" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), links);
+  assert.deepEqual(await (await post.share()).json(), links);
+  assert.equal(hits, 1);
+  assert.equal((await post.share({ method: "POST" })).status, 405);
+  for (const url of Object.values(links)) {
+    const qr = await post.qr(url + "?room=ABCDE");
+    assert.equal(qr.headers.get("content-type"), "image/svg+xml");
+    assert.match(await qr.text(), /<svg/);
+  }
+  for (const invalid of [
+    links.ip + "?room=ABCDE&token=secret",
+    links.dns + "admin/?room=ABCDE",
+    "https://guest:secret@words.local/?room=ABCDE",
+  ]) assert.equal((await post.qr(invalid)).status, 400);
+});
+
+test("disabled VPN keeps only the configured LAN origin", async (t) => {
+  const lan = "https://words.local:3001/";
+  const port = await hub(t, (_, res) => res.end(JSON.stringify({
+    enabled: false,
+    crazywords2go: { lan, dns: "http://words.home.arpa/", ip: "http://10.77.0.1:18081/" },
+  })));
+  const post = await server(t, port);
+  assert.deepEqual(await (await post.share()).json(), { lan, dns: null, ip: null });
+});
+
+test("no redirects, slow or oversized responses, or invalid Pi2help port", async (t) => {
+  let redirected = false;
+  const redirect = await hub(t, (req, res) => {
+    if (req.url === "/follow") redirected = true;
+    res.writeHead(302, { Location: "/follow" }).end();
+  });
+  const oversized = await hub(t, (_, res) => res.end(" ".repeat(8192) +
+    JSON.stringify({ enabled: true, crazywords2go: { lan: "http://test.local/" } })));
+  const timeout = await hub(t, () => {});
+  for (const port of [redirect, oversized, timeout, "8088@other.example", "65536"]) {
+    const post = await server(t, port);
+    const res = await post.share({ signal: AbortSignal.timeout(5000) });
+    assert.deepEqual(await res.json(), { lan: null, dns: null, ip: null });
+    assert.ok((await post("create", { name: "Anna" })).code);
+  }
+  assert.equal(redirected, false);
+});
 
 test("local health reports only service details, even with an open room", async (t) => {
   const post = await server(t);
