@@ -47,6 +47,23 @@ test("a confirmed shared name gives LAN, proxy and VPN guests the same room URL 
   assert.equal(invitations(room, direct, shared).find(x => x.id === "shared").label, "LAN + VPN");
 });
 
+test("HTTPS requires the matching shared name and preserves the browser protocol", () => {
+  const https = "https://meine-woerter.home.arpa/";
+  const options = { ...game, shared: dns, https };
+  const secure = links("https://words.example.org/?guest=secret#admin", options);
+  assert.equal(secure.auto, https + "?room=ABCDE");
+  assert.equal(secure.https, secure.auto);
+  assert.equal(secure.shared, dns + "?room=ABCDE");
+  const home = links(lan, options);
+  assert.equal(home.auto, home.shared);
+  assert.equal(home.https, secure.https);
+  assert.equal(links(lan, { https }).https, undefined);
+  for (const bad of [dns, "https://other.home.arpa/", https + "?token=secret",
+    "https://guest:pass@meine-woerter.home.arpa/", "https://meine-woerter.home.arpa:8443/"]) {
+    assert.equal(links(lan, { ...options, https: bad }).https, undefined);
+  }
+});
+
 test("a paused VPN retains the shared name without inventing tunnel routes", () => {
   for (const current of [dns, lan]) {
     assert.deepEqual(links(current, { shared: dns, lan }), {

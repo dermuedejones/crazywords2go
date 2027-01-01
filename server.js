@@ -254,7 +254,7 @@ async function hubAddresses() {
     if (typeof enabled !== "boolean" || !game) return noAddresses;
     // A configured split-DNS name can still serve the LAN while the tunnel
     // is paused. Never return VPN-only routes from a paused controller.
-    return shareLinks(enabled ? game : { lan: game.lan, shared: game.shared });
+    return shareLinks(enabled ? game : { lan: game.lan, shared: game.shared, https: game.https });
   } catch {
     // The standalone game works without Pi2help.
     return noAddresses;

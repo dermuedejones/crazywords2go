@@ -562,6 +562,11 @@ setInterval(() => {
   if (!document.hidden && state?.phase === "lobby") refreshAddresses();
 }, 15000);
 
+function invitationAddress(link) {
+  const url = new URL(link);
+  return url.protocol === "https:" ? url.origin : url.host;
+}
+
 function invitationPanel(s) {
   // Avoid briefly displaying a QR code for the backend before discovery.
   if (!links) return '<small role="status">Spieladresse wird geprüft …</small>';
@@ -576,7 +581,7 @@ function invitationPanel(s) {
   return `<img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
     <div>
       ${choices.length > 1 ? `<label>Adresse für Gäste<select id="address">${choices.join("")}</select></label>` : ""}
-      <small aria-live="polite">${esc(new URL(link).host)}</small>
+      <small aria-live="polite">${esc(invitationAddress(link))}</small>
       ${btn("copy", "Link kopieren", "")}
     </div>`;
 }
@@ -737,7 +742,7 @@ main.onchange = async (e) => {
     selectedAddress = e.target.value;
     const link = invitation(state);
     $(".qr").src = "/qr?link=" + encodeURIComponent(link);
-    $(".invite small").textContent = new URL(link).host;
+    $(".invite small").textContent = invitationAddress(link);
   } else if (e.target.matches("select[data-i]")) {
     votes[e.target.dataset.i] =
       e.target.value === "" ? null : Number(e.target.value);

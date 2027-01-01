@@ -28,11 +28,13 @@ function gameOrigin(value) {
 // or links for other services through the game proxy.
 export function shareLinks(data) {
   const dns = piName(data?.dns) ? data.dns : null;
+  // Only the hub knows whether the LAN proxy routes this name to the game.
+  // A VPN name alone can be unusable on Wi-Fi, especially on port 8080.
+  const shared = piName(data?.shared) && (!dns || data.shared === dns) ? data.shared : null;
   return {
     lan: gameOrigin(data?.lan),
-    // Only the hub knows whether the LAN proxy routes this name to the game.
-    // A VPN name alone can be unusable on Wi-Fi, especially on port 8080.
-    shared: piName(data?.shared) && (!dns || data.shared === dns) ? data.shared : null,
+    shared,
+    https: shared && data.https === shared.replace("http:", "https:") ? data.https : null,
     dns,
     ip: data?.ip === vpnIP ? vpnIP : null,
   };
@@ -58,8 +60,8 @@ export function invitations({ code, addresses = [] }, origin, links = {}) {
   const dns = links.dns || (usingName ? current : null);
   const ip = links.ip || (usingName || current === vpnIP ? vpnIP : null);
   const fallback = loopback ? links.lan || local[0] || current : current;
-  // Keep a secure origin by default when playing through an HTTPS proxy.
-  const automatic = page.protocol === "http:" && links.shared ? links.shared : fallback;
+  // Preserve the host's protocol. HTTP guests may not trust the private CA.
+  const automatic = (page.protocol === "https:" ? links.https : links.shared) || fallback;
   const options = [];
   function add(id, label, base) {
     const url = new URL("/", base);
@@ -68,6 +70,7 @@ export function invitations({ code, addresses = [] }, origin, links = {}) {
   }
   add("auto", "Automatisch", automatic);
   if (links.shared) add("shared", "LAN + VPN", links.shared);
+  if (links.https) add("https", "LAN + VPN · HTTPS", links.https);
   if (links.lan && (links.shared || dns || ip || current !== links.lan))
     add("lan", "Heimnetz", links.lan);
   if (!loopback && automatic !== current && ![links.lan, dns, ip].includes(current))

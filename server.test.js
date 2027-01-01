@@ -71,6 +71,7 @@ test("share discovery reads the game origins only, including via the proxy", asy
   const links = {
     lan: "http://pi2helpthisman.local:3000/",
     shared: "http://words.home.arpa/",
+    https: "https://words.home.arpa/",
     dns: "http://words.home.arpa/",
     ip: "http://10.77.0.1:18081/",
   };
@@ -137,7 +138,7 @@ test("disabled VPN keeps the configured LAN and shared origins", async (t) => {
     crazywords2go: { lan, shared, dns: shared, ip: "http://10.77.0.1:18081/" },
   })));
   const post = await server(t, port);
-  assert.deepEqual(await (await post.share()).json(), { lan, shared, dns: null, ip: null });
+  assert.deepEqual(await (await post.share()).json(), { lan, shared, https: null, dns: null, ip: null });
 });
 
 test("an older hub never advertises a shared route based on DNS alone", async (t) => {
@@ -148,7 +149,7 @@ test("an older hub never advertises a shared route based on DNS alone", async (t
     kickerboard: { shared: "http://kickerboard.home.arpa/" },
   })));
   const post = await server(t, port);
-  assert.deepEqual(await (await post.share()).json(), { lan: null, shared: null, dns, ip: null });
+  assert.deepEqual(await (await post.share()).json(), { lan: null, shared: null, https: null, dns, ip: null });
 });
 
 test("no redirects, slow or oversized responses, or invalid Pi2help port", async (t) => {
@@ -163,7 +164,7 @@ test("no redirects, slow or oversized responses, or invalid Pi2help port", async
   for (const port of [redirect, oversized, timeout, "8088@other.example", "65536"]) {
     const post = await server(t, port);
     const res = await post.share({ signal: AbortSignal.timeout(5000) });
-    assert.deepEqual(await res.json(), { lan: null, shared: null, dns: null, ip: null });
+    assert.deepEqual(await res.json(), { lan: null, shared: null, https: null, dns: null, ip: null });
     assert.ok((await post("create", { name: "Anna" })).code);
   }
   assert.equal(redirected, false);
