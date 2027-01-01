@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { invitations } from "./public/invitations.js";
 
 function wav(samples) {
   const b = Buffer.alloc(44 + samples * 2);
@@ -69,6 +70,7 @@ async function hub(t, handler) {
 test("share discovery reads the game origins only, including via the proxy", async (t) => {
   const links = {
     lan: "http://pi2helpthisman.local:3000/",
+    shared: "http://words.home.arpa/",
     dns: "http://words.home.arpa/",
     ip: "http://10.77.0.1:18081/",
   };
@@ -107,14 +109,46 @@ test("share discovery reads the game origins only, including via the proxy", asy
   ]) assert.equal((await post.qr(invalid)).status, 400);
 });
 
-test("disabled VPN keeps only the configured LAN origin", async (t) => {
-  const lan = "https://words.local:3001/";
+test("a guest joins a private lobby using the shared room link without the host session", async (t) => {
+  const shared = "http://worte.home.arpa/";
   const port = await hub(t, (_, res) => res.end(JSON.stringify({
-    enabled: false,
-    crazywords2go: { lan, dns: "http://words.home.arpa/", ip: "http://10.77.0.1:18081/" },
+    enabled: true,
+    crazywords2go: { shared, dns: shared, ip: "http://10.77.0.1:18081/" },
   })));
   const post = await server(t, port);
-  assert.deepEqual(await (await post.share()).json(), { lan, dns: null, ip: null });
+  const host = await post("create", { name: "Anna" });
+  const links = await (await post.share()).json();
+  const [auto, common] = invitations(host, "http://words.local:3000/?secret=hidden", links);
+  assert.equal(common.id, "shared");
+  assert.equal(common.link, auto.link);
+  assert.equal(auto.link, shared + "?room=" + host.code);
+  assert.equal((await post.qr(auto.link)).status, 200);
+  const guest = await post("join", { code: new URL(auto.link).searchParams.get("room"), name: "Max" });
+  assert.equal(guest.code, host.code);
+  assert.equal(guest.players.length, 2);
+  assert.notEqual(guest.token, host.token);
+});
+
+test("disabled VPN keeps the configured LAN and shared origins", async (t) => {
+  const lan = "https://words.local:3001/";
+  const shared = "http://words.home.arpa/";
+  const port = await hub(t, (_, res) => res.end(JSON.stringify({
+    enabled: false,
+    crazywords2go: { lan, shared, dns: shared, ip: "http://10.77.0.1:18081/" },
+  })));
+  const post = await server(t, port);
+  assert.deepEqual(await (await post.share()).json(), { lan, shared, dns: null, ip: null });
+});
+
+test("an older hub never advertises a shared route based on DNS alone", async (t) => {
+  const dns = "http://words.home.arpa/";
+  const port = await hub(t, (_, res) => res.end(JSON.stringify({
+    enabled: true,
+    crazywords2go: { dns },
+    kickerboard: { shared: "http://kickerboard.home.arpa/" },
+  })));
+  const post = await server(t, port);
+  assert.deepEqual(await (await post.share()).json(), { lan: null, shared: null, dns, ip: null });
 });
 
 test("no redirects, slow or oversized responses, or invalid Pi2help port", async (t) => {
@@ -129,7 +163,7 @@ test("no redirects, slow or oversized responses, or invalid Pi2help port", async
   for (const port of [redirect, oversized, timeout, "8088@other.example", "65536"]) {
     const post = await server(t, port);
     const res = await post.share({ signal: AbortSignal.timeout(5000) });
-    assert.deepEqual(await res.json(), { lan: null, dns: null, ip: null });
+    assert.deepEqual(await res.json(), { lan: null, shared: null, dns: null, ip: null });
     assert.ok((await post("create", { name: "Anna" })).code);
   }
   assert.equal(redirected, false);

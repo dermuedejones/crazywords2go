@@ -25,6 +25,54 @@ test("QR and copy use only the room code on each selected origin", () => {
   }
 });
 
+test("a confirmed shared name gives LAN, proxy and VPN guests the same room URL on port 80", () => {
+  const shared = { ...game, shared: dns };
+  for (const origin of [
+    lan, dns, ip, "http://localhost:3000/", "http://192.168.2.10:3000/",
+    "http://words.local:8080/", "http://guest:secret@words.local/",
+  ]) {
+    const options = links(origin + "?session=secret#admin", shared);
+    assert.equal(options.auto, dns + "?room=ABCDE");
+    assert.equal(options.shared, options.auto);
+    assert.equal(options.lan, lan + "?room=ABCDE");
+    assert.equal(options.dns, dns + "?room=ABCDE");
+    assert.equal(options.ip, ip + "?room=ABCDE");
+    for (const link of Object.values(options)) {
+      assert.equal(new URL(link).search, "?room=ABCDE");
+      assert.doesNotMatch(link, /secret|#|admin/);
+    }
+  }
+  const direct = "http://192.168.2.10:3000/";
+  assert.equal(links(direct, shared).current, direct + "?room=ABCDE");
+  assert.equal(invitations(room, direct, shared).find(x => x.id === "shared").label, "LAN + VPN");
+});
+
+test("a paused VPN retains the shared name without inventing tunnel routes", () => {
+  for (const current of [dns, lan]) {
+    assert.deepEqual(links(current, { shared: dns, lan }), {
+      auto: dns + "?room=ABCDE",
+      shared: dns + "?room=ABCDE",
+      lan: lan + "?room=ABCDE",
+    });
+  }
+  const secure = "https://words.example.org/";
+  const options = links(secure, { shared: dns, ...game });
+  assert.equal(options.auto, secure + "?room=ABCDE");
+  assert.equal(options.shared, dns + "?room=ABCDE");
+});
+
+test("a VPN-only name, conflicting host or custom proxy port cannot enable shared mode", () => {
+  for (const shared of [
+    "http://other.home.arpa/", "http://words.home.arpa:8080/",
+    "http://words.home.arpa:80/", "http://words.home.arpa/?room=ABCDE",
+    "https://words.home.arpa/", "http://192.168.2.10/", undefined, null,
+  ]) {
+    const options = links(lan, { ...game, shared });
+    assert.equal(options.shared, undefined);
+    assert.equal(options.auto, lan + "?room=ABCDE");
+  }
+});
+
 test("standalone play and current VPN origins work without the hub", () => {
   assert.deepEqual(links(lan), { auto: lan + "?room=ABCDE" });
   assert.deepEqual(links(dns), {
@@ -68,7 +116,7 @@ test("reject secrets, invalid VPN names, other ports and malformed origins", () 
     [dns],
     null,
   ]) {
-    assert.deepEqual(shareLinks({ lan: url, dns: url, ip: url }), shareLinks());
+    assert.deepEqual(shareLinks({ lan: url, dns: url, ip: url, shared: url }), shareLinks());
   }
   for (const url of [
     "http://words.home.arpa.example/",
@@ -78,6 +126,6 @@ test("reject secrets, invalid VPN names, other ports and malformed origins", () 
     "http://10.77.0.1:8088/",
     "http://10.77.0.1:18080/",
   ]) {
-    assert.deepEqual(shareLinks({ dns: url, ip: url }), shareLinks());
+    assert.deepEqual(shareLinks({ dns: url, ip: url, shared: url }), shareLinks());
   }
 });
