@@ -116,4 +116,8 @@ jobs:
           test -f "$archive"
           sha256sum "$archive" > SHA256SUMS
           cp "$archive" crazywords2go.tgz
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${target[@]}" --generate-notes "$archive" crazywords2go.tgz CrazyWords2Go.zip SHA256SUMS
+          tar -xOzf "$archive" package/CHANGELOG.md |
+            awk -v tag="$TAG" '/^## / { show = ($2 == tag) } show' > release-notes.md
+          test -s release-notes.md
+          printf '\n[Versionsverlauf seit v1.0.0](https://github.com/%s/blob/%s/CHANGELOG.md)\n' "$GITHUB_REPOSITORY" "$TAG" >> release-notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${target[@]}" --notes-file release-notes.md --generate-notes "$archive" crazywords2go.tgz CrazyWords2Go.zip SHA256SUMS

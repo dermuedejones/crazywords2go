@@ -12,13 +12,15 @@
   <link rel="stylesheet" href="/set-picker.css" />
   <link rel="stylesheet" href="/rooms.css" />
   <link rel="stylesheet" href="/chat.css" />
+  <link rel="stylesheet" href="/about.css" />
   <div id="play-area">
     <header>
-      <div class="brand">
-        <img src="/logo.svg" alt="Crazy Words 2 Go" /><span aria-hidden="true"
+      <button class="brand" id="open-about" type="button" aria-controls="about" aria-haspopup="dialog"
+        aria-label="Über Crazy Words 2 Go und Versionsverlauf" title="Über das Spiel und Versionsverlauf">
+        <img src="/logo.svg" alt="" /><span aria-hidden="true"
           >Crazy Words <em>2 Go</em></span
         >
-      </div>
+      </button>
       <button id="layout" aria-label="Tischansicht" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <ellipse cx="12" cy="12" rx="8" ry="5" />
@@ -45,6 +47,26 @@
   <div id="toast" role="status"></div>
   <aside id="chat-dock" aria-label="Raumchat" hidden></aside>
   <dialog id="chat" aria-labelledby="chat-title"></dialog>
+  <dialog id="about" aria-labelledby="about-title">
+    <div class="about-heading">
+      <img src="/logo.svg" alt="" width="58" height="58" />
+      <div>
+        <h2 id="about-title">Crazy Words <em>2 Go</em></h2>
+        <span id="about-version">Version {{version}}</span>
+      </div>
+      <button id="about-close" type="button" aria-label="Schließen" autofocus>×</button>
+    </div>
+    <div class="about-scroll" tabindex="0" role="region" aria-label="Über das Spiel und Versionsverlauf">
+      <p>Ein Wortspiel für 3–8 Personen. Ihr erfindet Wörter und ratet in sechs Runden, welche Aufgabe dahintersteckt.</p>
+      <p class="about-credits">Inoffizielle Browserfassung nach den Regeln von
+        <i>Krazy Wordz</i> (2020) von Dirk Baumann, Thomas Odenhoven und Matthias Schmitt.</p>
+      <div class="history-heading">
+        <h3>Versionsverlauf</h3>
+        <a href="https://github.com/dermuedejones/crazywords2go" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+      <!-- release-history -->
+    </div>
+  </dialog>
   <dialog id="set-picker" aria-labelledby="set-title">
     <form>
       <div class="set-heading">

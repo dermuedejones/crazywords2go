@@ -82,6 +82,12 @@ function notice(msg) {
 }
 $("#help").onclick = () => $("#rules").showModal();
 $("#close").onclick = () => $("#rules").close();
+function openAbout() {
+  $("#about").showModal();
+  $("#about .about-scroll").scrollTop = 0;
+}
+$("#open-about").onclick = openAbout;
+$("#about-close").onclick = () => $("#about").close();
 
 const layoutKey = "crazywords.table";
 let table = false;
@@ -172,12 +178,14 @@ function home(name = profile.name) {
   </form>
   <button type="button" class="link" id="forget-profile" hidden>Profil löschen</button>
   <footer>${icon("group")} 3–8 Spieler <small>•</small> ${icon("clock")} 6 Runden</footer>
+  <button type="button" id="about-link" aria-controls="about" aria-haspopup="dialog">Über das Spiel · Versionsverlauf</button>
   ${debugEnabled && !joining ? '<button id="test">Testspiel mit Bots</button>' : ""}
   </div>
   ${directory}`;
   showProfile();
   refreshRooms(request);
   $("#edit-avatar").onclick = editProfile;
+  $("#about-link").onclick = openAbout;
   $("#jump-rooms").onclick = () => {
     $("#open-title").focus({ preventScroll: true });
     $(".directory").scrollIntoView({ block: "nearest" });

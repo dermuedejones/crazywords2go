@@ -1,6 +1,6 @@
 {
   "name": "crazywords2go",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,8 @@
     "test": "node --test"
   },
   "files": [
+    "CHANGELOG.md",
+    "changelog.js",
     "public",
     "server.js",
     "game.js",

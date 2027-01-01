@@ -51,6 +51,7 @@ async function server(t, hubPort = "0") {
     return res.json();
   };
   post.health = (options) => fetch(endpoint + "/health", options);
+  post.page = () => fetch(new URL("/", endpoint));
   post.share = (options) => fetch(endpoint + "/share-addresses", options);
   post.qr = (url) => fetch(new URL("/qr?link=" + encodeURIComponent(url), endpoint));
   return post;
@@ -168,6 +169,17 @@ test("no redirects, slow or oversized responses, or invalid Pi2help port", async
     assert.ok((await post("create", { name: "Anna" })).code);
   }
   assert.equal(redirected, false);
+});
+
+test("the game page includes its own version and release notes without a GitHub request", async (t) => {
+  const post = await server(t);
+  const { version } = await (await post.health()).json();
+  const page = await (await post.page()).text();
+  assert.ok(page.includes('<dialog id="about"'));
+  assert.ok(page.includes(`id="about-version">Version ${version}</span>`));
+  assert.ok(page.includes(`/releases/tag/v${version}"`));
+  assert.ok(page.includes('/releases/tag/v1.0.0"'));
+  assert.doesNotMatch(page, /\{\{version\}\}|<!-- release-history -->|data-debug/);
 });
 
 test("local health reports only service details, even with an open room", async (t) => {

@@ -2,6 +2,8 @@
 
 Ein Wortspiel für 3–8 Personen. Ein Rechner startet den Server, alle anderen spielen im Browser auf ihrem eigenen Gerät.
 
+Tippe auf das gelbe Logo oder auf **Über das Spiel · Versionsverlauf** auf der Startseite. Dort findest du die laufende Version und den [Versionsverlauf seit v1.0.0](CHANGELOG.md). Die Einträge sind auch ohne Internet lesbar. Jeder Eintrag verlinkt auf die passende Veröffentlichung bei GitHub.
+
 ## Offene Spiele
 
 Neue Räume sind **privat**. Teile den Code, den Link oder den QR-Code mit deiner Gruppe. Wer den Code kennt, kann in der Lobby beitreten.
@@ -236,7 +238,11 @@ Die Auswahl gilt für normale Partien und Testspiele mit echten Spielern. Im man
 
 ## Development and releases
 
-Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install. From a clean main branch, run `npm version patch` and `git push origin main --follow-tags` for the next patch release. Alternatively, push a commit whose entire message is `Release v1.2.0` (substitute the actual package version) to main. Either that commit or a matching v-prefixed tag publishes the portable ZIP, npm archives and SHA256SUMS for the versioned tgz after the Linux and Windows tests pass.
+Run `npm ci`, `npm test` and `npm start`. GitHub Actions tests pushes to main and pull requests, then smoke-tests an offline install.
+
+For a patch release, run `npm version patch --no-git-tag-version`. Add a new section at the top of [CHANGELOG.md](CHANGELOG.md) using `## vX.Y.Z · YYYY-MM-DD · Kurzbeschreibung` with the UTC release date and plain German bullet points starting with `- `. Run `npm test` to check the history against the package version.
+
+Commit the changelog and both package files with the exact message `Release vX.Y.Z` (substitute the new version) and push to main. Alternatively, use a regular commit and push a matching v-prefixed tag. Once Linux and Windows tests pass, GitHub Actions publishes the portable ZIP, npm archives and SHA256SUMS for the versioned tgz. The game and GitHub release notes both use the same changelog.
 
 This unofficial adaptation follows the 2020 Krazy Wordz rules by Dirk Baumann, Thomas Odenhoven and Matthias Schmitt. The base prompts were transcribed from the supplied card photos. The other four sets contain original prompts. Players judge creativity and forbidden words themselves.
 

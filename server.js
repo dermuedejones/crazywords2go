@@ -9,6 +9,7 @@ import { catalog, promptSettings } from "./sets/index.js";
 import { readClip, clipFlags, playback } from "./clips.js";
 import { photoForRoom } from "./profiles.js";
 import { shareLinks } from "./public/invitations.js";
+import { releaseHistory } from "./changelog.js";
 import { handleUpdates, watchUpdates } from "./updater.js";
 
 await handleUpdates();
@@ -43,14 +44,20 @@ setInterval(() => {
     if (Date.now() - r.last > 7200000) rooms.delete(code);
 }, 60000).unref();
 const assets = new Map();
+const changelog = readFileSync(new URL("./CHANGELOG.md", import.meta.url), "utf8");
+const page = readFileSync(new URL("./public/index.html", import.meta.url), "utf8")
+  .replace('<html lang="de"', debug ? '<html data-debug lang="de"' : '<html lang="de"')
+  .replaceAll("{{version}}", version)
+  .replace("<!-- release-history -->", () => releaseHistory(changelog, version));
+assets.set("/", [page, "text/html"]);
 // The picker needs the sizes, never the contents of the decks.
 assets.set("/set-catalog.js", [
   `export default ${JSON.stringify(catalog)};`,
   "text/javascript",
 ]);
 for (const [url, file, mime] of [
-  ["/", "public/index.html", "text/html"],
   ["/style.css", "public/style.css", "text/css"],
+  ["/about.css", "public/about.css", "text/css"],
   ["/app.js", "public/app.js", "text/javascript"],
   ["/invitations.js", "public/invitations.js", "text/javascript"],
   ["/chat.js", "public/chat.js", "text/javascript"],
@@ -88,13 +95,6 @@ for (const [url, file, mime] of [
   ],
 ])
   assets.set(url, [readFileSync(new URL(file, import.meta.url)), mime]);
-if (debug) {
-  const [html, type] = assets.get("/");
-  assets.set("/", [
-    html.toString().replace('<html lang="de"', '<html data-debug lang="de"'),
-    type,
-  ]);
-}
 // Use the current host's activity, even after a change of host. Directory
 // requests and guests polling an abandoned room must not keep it listed.
 function listed(r, now) {
