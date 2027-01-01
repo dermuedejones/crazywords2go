@@ -17,6 +17,7 @@ import { tableHTML, arrangeSeats } from "./table.js";
 import { setSummary, pickSets } from "./set-picker.js";
 import { directory, refreshRooms, rematchPanel, visibility } from "./rooms.js";
 import { setupChat } from "./chat.js";
+import { invitations, shareLinks } from "./invitations.js";
 
 const $ = (q) => document.querySelector(q),
   main = $("main");
@@ -355,6 +356,7 @@ function applyState(s) {
   playReveal(state, s);
   state = s;
   render(previous);
+  if (s.phase === "lobby" && previous?.phase !== "lobby") refreshAddresses();
   return true;
 }
 function omitRematch(key, value) {
@@ -527,36 +529,54 @@ const paceHints = {
   normal: "7 s fürs Wort · 2,5 s pro Tipp · 5 s für die Lösung",
   manual: "Du deckst jeden Schritt mit „Weiter“ auf.",
 };
-let selectedAddress, selectedBots, selectedPace;
+let selectedAddress = "auto",
+  selectedBots,
+  selectedPace;
+let links = shareLinks();
+
+async function refreshAddresses() {
+  try {
+    const response = await fetch("/api/share-addresses", { redirect: "error" });
+    if (!response.ok) return;
+    const data = shareLinks(await response.json());
+    if (JSON.stringify(data) === JSON.stringify(links)) return;
+    links = data;
+    if (state?.phase === "lobby") $(".invite").innerHTML = invitationPanel(state);
+  } catch {
+    // Keep the current QR code when a standalone proxy blocks discovery.
+  }
+}
+
+function invitationPanel(s) {
+  const options = invitations(s, location.origin, links);
+  const { id, link } =
+    options.find((x) => x.id === selectedAddress) ?? options[0];
+  selectedAddress = id;
+  const choices = options.map(
+    (option) =>
+      `<option value="${esc(option.id)}" ${option.id === id ? "selected" : ""}>${esc(option.label)}</option>`,
+  );
+  return `<img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
+    <div>
+      ${choices.length > 1 ? `<label>Adresse für Gäste<select id="address">${choices.join("")}</select></label>` : ""}
+      <small aria-live="polite">${esc(new URL(link).host)}</small>
+      ${btn("copy", "Link kopieren", "")}
+    </div>`;
+}
 
 function invitation(s) {
-  const url = new URL("/?room=" + s.code, location.origin);
-  if (s.addresses?.length) {
-    if (!s.addresses.includes(selectedAddress))
-      selectedAddress = s.addresses[0];
-    url.hostname = selectedAddress;
-  }
-  return url.href;
+  const options = invitations(s, location.origin, links);
+  return (options.find((x) => x.id === selectedAddress) ?? options[0]).link;
 }
 
 function lobby(s) {
-  const { players, me, debug, addresses = [] } = s;
+  const { players, me, debug } = s;
   const n = players.length;
-  const link = invitation(s);
   const pace = selectedPace ?? s.pace ?? "relaxed";
   const min = Math.max(0, 3 - n);
   const bots = Math.max(min, Math.min(8 - n, selectedBots ?? min));
   let html = `<h2>${table ? "Freunde einladen" : (debug ? "Testspiel " : "Raum ") + s.code}</h2>
-    <div class="invite">
-      <img class="qr" src="/qr?link=${encodeURIComponent(link)}" alt="QR-Code zum Beitreten">
-      <div>${btn("copy", "Link kopieren", "")}
-      ${
-        addresses.length > 1
-          ? `<label>Netzwerkadresse<select id="address">${addresses.map((ip) => `<option ${ip === selectedAddress ? "selected" : ""}>${ip}</option>`).join("")}</select></label>`
-          : `<small>${esc(new URL(link).host)}</small>`
-      }
-      </div>
-    </div>
+    <div class="invite">${invitationPanel(s)}</div>
     ${
       table
         ? `<p class="host-note">Spielleitung · ${esc(players[0].name)}</p>`
@@ -698,7 +718,9 @@ main.onchange = async (e) => {
     selectedBots = Number(e.target.value);
   } else if (e.target.id === "address") {
     selectedAddress = e.target.value;
-    $(".qr").src = "/qr?link=" + encodeURIComponent(invitation(state));
+    const link = invitation(state);
+    $(".qr").src = "/qr?link=" + encodeURIComponent(link);
+    $(".invite small").textContent = new URL(link).host;
   } else if (e.target.matches("select[data-i]")) {
     votes[e.target.dataset.i] =
       e.target.value === "" ? null : Number(e.target.value);
@@ -756,11 +778,12 @@ main.onclick = async (e) => {
     if (votes.includes(null)) return notice("Bitte alle Tipps setzen.");
     return send(a, { votes });
   } else if (a === "copy") {
+    const link = invitation(state);
     try {
-      await navigator.clipboard.writeText(invitation(state));
+      await navigator.clipboard.writeText(link);
       notice("Link kopiert!");
     } catch {
-      prompt("Einladungslink", invitation(state));
+      prompt("Einladungslink", link);
     }
     return;
   } else if (
@@ -785,6 +808,7 @@ function refreshConnection() {
   cancelPoll();
   if (document.hidden) return;
   if (!token) return refreshRooms(request);
+  if (state?.phase === "lobby") refreshAddresses();
   if (connection.dataset.status !== "retrying") setConnection("checking");
   send("poll");
 }

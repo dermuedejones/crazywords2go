@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { networkInterfaces } from "node:os";
-import { createServer } from "node:http";
+import { createServer, get } from "node:http";
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import QR from "qrcode-svg";
@@ -8,6 +8,7 @@ import { act, check, join, view, tick } from "./game.js";
 import { catalog, promptSettings } from "./sets/index.js";
 import { readClip, clipFlags, playback } from "./clips.js";
 import { photoForRoom } from "./profiles.js";
+import { shareLinks } from "./public/invitations.js";
 import { handleUpdates, watchUpdates } from "./updater.js";
 
 await handleUpdates();
@@ -51,6 +52,7 @@ for (const [url, file, mime] of [
   ["/", "public/index.html", "text/html"],
   ["/style.css", "public/style.css", "text/css"],
   ["/app.js", "public/app.js", "text/javascript"],
+  ["/invitations.js", "public/invitations.js", "text/javascript"],
   ["/chat.js", "public/chat.js", "text/javascript"],
   ["/chat-keys.js", "public/chat-keys.js", "text/javascript"],
   ["/chat-bubbles.js", "public/chat-bubbles.js", "text/javascript"],
@@ -208,8 +210,63 @@ function api(a) {
 function localRequest(req) {
   return (
     req.socket.remoteAddress === "127.0.0.1" &&
-    /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host)
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host) &&
+    !Object.keys(req.headers).some((key) =>
+      /^(forwarded$|x-forwarded-|x-real-ip$|via$)/i.test(key),
+    )
   );
+}
+
+// Read the local hub without forwarding any of the player's request.
+const noAddresses = shareLinks();
+async function hubAddresses() {
+  const port = process.env.PI2HELP_PORT ?? "8088";
+  if (!/^[1-9]\d{3,4}$/.test(port) || +port < 1024 || +port > 65535)
+    return noAddresses;
+  try {
+    // A one-shot direct socket, with neither redirects nor environment proxy.
+    const response = await new Promise((resolve, reject) => {
+      get({
+        host: "127.0.0.1",
+        port: Number(port),
+        path: "/api/vpn-links",
+        agent: false,
+        signal: AbortSignal.timeout(900),
+      }, resolve).on("error", reject);
+    });
+    if (
+      response.statusCode !== 200 ||
+      !/^application\/json(?:;|$)/i.test(response.headers["content-type"] ?? "")
+    ) {
+      response.destroy();
+      return noAddresses;
+    }
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of response) {
+      bytes += chunk.length;
+      if (bytes > 8192) return noAddresses;
+      chunks.push(chunk);
+    }
+    const { enabled, crazywords2go: game } = JSON.parse(
+      Buffer.concat(chunks).toString(),
+    );
+    if (typeof enabled !== "boolean" || !game) return noAddresses;
+    return shareLinks(enabled ? game : { lan: game.lan });
+  } catch {
+    // The standalone game works without Pi2help.
+    return noAddresses;
+  }
+}
+
+let addressesUntil = 0,
+  pendingAddresses;
+function shareAddresses() {
+  if (Date.now() >= addressesUntil) {
+    addressesUntil = Date.now() + 5000;
+    pendingAddresses = hubAddresses();
+  }
+  return pendingAddresses;
 }
 
 const server = createServer(async (req, res) => {
@@ -221,11 +278,16 @@ const server = createServer(async (req, res) => {
   res.setHeader("Permissions-Policy", "microphone=(self)");
   try {
     const url = new URL(req.url, "http://localhost");
+    if (req.url === "/api/share-addresses") {
+      if (req.method !== "GET") {
+        res.writeHead(405, { Allow: "GET" }).end();
+        return;
+      }
+      res.setHeader("Content-Type", "application/json");
+      return res.end(JSON.stringify(await shareAddresses()));
+    }
     if (url.pathname === "/api/health") {
-      const forwarded = Object.keys(req.headers).some((key) =>
-        /^(forwarded$|x-forwarded-|x-real-ip$|via$)/i.test(key),
-      );
-      if (!localRequest(req) || forwarded) {
+      if (!localRequest(req)) {
         res.writeHead(403).end();
         return;
       }
@@ -252,7 +314,13 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === "/qr") {
       const content = url.searchParams.get("link");
-      check(/^https?:\/\/[^\s?#]{1,250}\/\?room=[A-Z]{5}$/.test(content));
+      const target = new URL(content);
+      check(
+        /^https?:$/.test(target.protocol) &&
+          target.host.length <= 250 &&
+          /^\?room=[A-Z]{5}$/.test(target.search) &&
+          content === target.origin + "/" + target.search,
+      );
       res.setHeader("Content-Type", "image/svg+xml");
       return res.end(new QR({ content, width: 180, height: 180 }).svg());
     }

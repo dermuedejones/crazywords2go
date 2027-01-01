@@ -10,6 +10,19 @@ Aktiviere **Öffentlicher Raum**, damit alle auf demselben Server den Raum unter
 
 Die Liste aktualisiert sich alle fünf Sekunden. Sie zeigt den Raumcode, die Anzahl der Mitspieler, die gewählten Sets und gegebenenfalls den Testmodus oder den Filter für rote Karten. Namen und Profilbilder sieht man erst nach dem Beitritt. Volle Räume und laufende Partien verschwinden aus der Liste. Meldet sich der Browser der Spielleitung 90 Sekunden lang nicht mehr beim Server, wird der Raum bis zur Rückkehr der Spielleitung ausgeblendet.
 
+## Gäste im WLAN oder per WireGuard einladen
+
+In der Lobby ändert **Adresse für Gäste** den QR-Code und den Link unter **Link kopieren** gleichzeitig. Die Auswahl erscheint, sobald mehrere Adressen verfügbar sind. Der Raum bleibt derselbe. Du kannst erst den Link fürs WLAN teilen und danach auf VPN umschalten.
+
+| Auswahl | Wann passt sie? |
+| --- | --- |
+| **Automatisch** | Die Gäste nutzen denselben Zugang wie du. Der Link übernimmt die Adresse aus dem Browser. Auf dem Server selbst bevorzugt das Spiel bei `localhost` die Heimnetzadresse. |
+| **Heimnetz** | Die Gäste sind im selben WLAN wie der Pi. Das Spiel verwendet die in Pi2help hinterlegte Adresse. |
+| **VPN · Name** | Die Gäste haben WireGuard aktiviert und nutzen Pi2help als DNS-Server. |
+| **VPN · IP** | Der Tunnel ist aktiv, aber der Name funktioniert nicht. Der Link führt direkt zu `http://10.77.0.1:18081/`. |
+
+Der QR-Code enthält nur die Spieladresse mit dem Raumcode. Gäste brauchen vor dem Öffnen eines VPN-Links ein eigenes, aktives WireGuard-Profil. Du musst den Spielport am Router nicht freigeben.
+
 ## Raumchat
 
 In der Lobby, während der Partie und am Spielende bleibt die **Chatleiste** unten sichtbar. Auf dem Handy tippst du ins Schreibfeld. Mit einer Tastatur kannst du vom Spielfeld aus direkt losschreiben. **Enter** sendet die Nachricht, **Esc** verlässt das Schreibfeld. Andere Eingabefelder und Auswahllisten behalten ihre Tastatursteuerung.
@@ -114,6 +127,10 @@ Für einen anderen Port oder den Testmodus öffne mit `sudo nano /etc/default/cr
 ### Serverstatus für Pi2help
 
 Mit `curl -fsS http://127.0.0.1:3000/api/health` prüfst du direkt auf dem Pi, ob der Spielserver antwortet. Passe bei Bedarf den Port an. `GET /api/health` ist nur lokal verfügbar und liefert ausschließlich `app` (`crazywords2go`), `status` (`ok`), die laufende `version` und die Prozesslaufzeit in Sekunden (`uptimeSeconds`).
+
+Ab Pi2help 1.10 fragt der Spielserver beim Öffnen der Lobby `http://127.0.0.1:8088/api/vpn-links` ab. Verwende bei einem anderen Hub-Port z. B. `PI2HELP_PORT=8090` in `/etc/default/crazywords2go` (1024–65535). Der Spielserver folgt keinen Weiterleitungen, wartet höchstens 900 ms und speichert das Ergebnis fünf Sekunden. Ohne Pi2help funktionieren die aktuelle Browseradresse und die lokalen Netzwerkadressen weiterhin.
+
+Über `GET /api/share-addresses` können Gäste die öffentliche Spieladresse fürs Heimnetz (`lan`) sowie die aktiven VPN-Adressen (`dns`, `ip`) abrufen. Fehlende Adressen sind `null`. Wähle in Pi2help als Spieladresse eine HTTP(S)-Adresse ohne Pfad oder Anmeldedaten. Die Liste der Netzwerkschnittstellen bleibt dem lokalen Browser vorbehalten.
 
 ## ZIP manuell entpacken und starten
 
