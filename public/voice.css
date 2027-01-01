@@ -18,6 +18,28 @@
   width: 100%;
   color: #564974;
 }
+@container board (max-width: 949px) {
+  .write #voice:not(:empty) {
+    margin-top: calc(var(--space) + 2px);
+    gap: 7px;
+  }
+  .write #voice button {
+    min-height: 44px;
+    padding: 5px 7px;
+    flex-basis: 0;
+    font-size: 14px;
+    line-height: 1.15;
+    gap: 6px;
+    text-wrap: balance;
+  }
+  .write #voice .mic {
+    flex-grow: 1.5;
+  }
+  .write #voice small {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+}
 #voice .mic,
 #voice .listen {
   background: #eee5ff;
@@ -25,6 +47,7 @@
 #voice .mic::before,
 #voice .recording::before {
   content: "";
+  flex: none;
   width: 11px;
   height: 11px;
   border-radius: 50%;

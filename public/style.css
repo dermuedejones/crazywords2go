@@ -373,6 +373,54 @@ dialog::backdrop {
   border-radius: 8px;
   padding: 3px;
 }
+.prompt.mine { color: #52309a; }
+.prompt.mine b {
+  color: var(--ink);
+  background: var(--yellow);
+}
+.votes .row {
+  cursor: pointer;
+  margin-bottom: 0;
+  line-height: 1.2;
+}
+.votes .row small { color: #594e70; }
+/* The picker lists full prompts. Keep just the number on the board. */
+.vote-choice {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 66px;
+  min-height: 44px;
+  border: 2px solid;
+  border-radius: 13px;
+  box-shadow: 0 3px var(--ink);
+  background: #e7dcff;
+  font: 20px Lilita;
+}
+.vote-choice:has(option[value=""]:checked) { background: white; }
+.vote-choice:focus-within {
+  outline: 3px solid var(--purple);
+  outline-offset: 3px;
+}
+.vote-choice::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.vote-choice select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font: 17px Nunito, sans-serif;
+  opacity: 0;
+}
 select {
   padding: 6px 12px;
 }
@@ -434,6 +482,129 @@ select {
   padding: 4px 12px;
   background: #e9dfff;
   border-radius: 20px;
+}
+/* Leave the game controls reachable above the room chat. */
+body:not(.home) #play-area {
+  container: board / inline-size;
+}
+@container board (max-width: 949px) {
+  body:not(.home) header {
+    padding-block: clamp(9px, 1.4dvh, 14px);
+  }
+  #connection:not(:empty) {
+    margin-bottom: 8px;
+    padding: 2px 10px;
+    font-size: 13px;
+  }
+  body:not(.home) main {
+    margin-top: 0;
+    padding-bottom: 16px;
+  }
+  body:not(.table-page) main:has(.write, .vote) {
+    width: min(460px, 94%);
+  }
+  .card.game:is(.write, .vote) {
+    --space: clamp(8px, 1.7dvh - 2px, 15px);
+    padding: var(--space) clamp(11px, 4vw, 18px) 17px;
+  }
+  .game:is(.write, .vote) > small {
+    display: block;
+    color: #594e70;
+    font-size: 13px;
+  }
+  .card.game.write > h3:first-of-type {
+    margin: var(--space) 0 2px;
+    color: #5d28bd;
+    font-size: 15px;
+  }
+  .game:is(.write, .vote) h2 {
+    margin: 0 0 var(--space);
+    font-size: clamp(23px, 6.7vw, 29px);
+    text-wrap: balance;
+    hyphens: auto;
+  }
+  .game.vote h2 { margin-top: 5px; }
+  .write .draft {
+    padding: 8px;
+    margin: 0 0 var(--space);
+    font-size: clamp(22px, 6.5vw, 27px);
+  }
+  .write .tiles { gap: 10px 7px; }
+  .write .tiles button {
+    width: calc((100% - 28px) / 5);
+    font-size: 24px;
+    line-height: 1;
+    padding: 0;
+    min-height: clamp(44px, 6dvh, 54px);
+  }
+  .write .tools {
+    margin-top: calc(var(--space) + 2px);
+    gap: 8px;
+  }
+  .write .tools button {
+    flex: 1;
+    padding: 6px;
+    min-height: 44px;
+  }
+  .write :is(.tiles, .tools) button {
+    border-radius: 12px;
+    border-width: 2px;
+    box-shadow: 0 3px var(--ink);
+  }
+  .game:is(.write, .vote) .primary {
+    min-height: 46px;
+    padding: 7px;
+    margin-top: var(--space);
+  }
+  .game:is(.write, .vote) .waiting {
+    margin-top: calc(var(--space) + 4px);
+    padding-top: 8px;
+  }
+  .game.vote .prompt {
+    font-size: 15px;
+    line-height: 1.2;
+    margin-block: 5px;
+  }
+  .votes .row { padding: 5px 0 7px; }
+}
+@container board (min-width: 568px) and (max-width: 949px) {
+  body:not(.table-page) main:has(.draft, .votes, .reveal) {
+    width: min(810px, 95%);
+  }
+  body:not(.table-page) .game:has(.draft, .votes, .word-card) {
+    column-gap: 18px;
+    padding-inline: 12px;
+  }
+  body:not(.table-page) .game:has(.draft, .votes) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  body:not(.table-page) .reveal { column-count: 2; }
+  .reveal .transport { break-before: column; width: 100%; }
+  .reveal .transport svg:not(.art) { display: none; }
+  .votes { grid-area: 1 / 2 / 4; }
+  .letter-controls { grid-area: 1 / 2 / 5; }
+  body:not(.table-page) .write .draft { margin-bottom: 0; }
+  .write [data-action="word"] { grid-area: 5 / 2; }
+  .game .waiting { grid-column: 1 / -1; }
+}
+/* On landscape phones the connection status shares a row with room controls. */
+@media (min-width: 560px) and (max-width: 949px) and (max-height: 520px) {
+  body:not(.home) #play-area {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+  }
+  body:not(.home) header { padding-inline: 3%; }
+  body:not(.home) .brand span,
+  body:not(.home) #help span { display: none; }
+  #connection:not(:empty) {
+    max-width: 132px;
+    align-self: center;
+    margin: 0 12px 0 0;
+  }
+  body:not(.home) main { grid-column: 1 / -1; }
 }
 #test {
   margin-top: 24px;
@@ -870,6 +1041,11 @@ select {
   .standing {
     min-height: 48px;
   }
+}
+@media (max-height: 520px) {
+  .word-card small { min-height: 18px; font-size: 13px; }
+  .word-card h2 { height: 38px; }
+  .answer { min-height: 56px; margin-block: 8px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .pop,

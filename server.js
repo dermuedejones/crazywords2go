@@ -61,6 +61,7 @@ for (const [url, file, mime] of [
   ["/app.js", "public/app.js", "text/javascript"],
   ["/invitations.js", "public/invitations.js", "text/javascript"],
   ["/chat.js", "public/chat.js", "text/javascript"],
+  ["/chat-stream.js", "public/chat-stream.js", "text/javascript"],
   ["/chat-keys.js", "public/chat-keys.js", "text/javascript"],
   ["/chat-bubbles.js", "public/chat-bubbles.js", "text/javascript"],
   ["/chat.css", "public/chat.css", "text/css"],

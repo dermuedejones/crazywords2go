@@ -34,9 +34,15 @@ Der QR-Code enthält nur die Spieladresse mit dem Raumcode. Gäste brauchen für
 
 In der Lobby, während der Partie und am Spielende bleibt die **Chatleiste** unten sichtbar. Auf dem Handy tippst du ins Schreibfeld. Mit einer Tastatur kannst du vom Spielfeld aus direkt losschreiben. **Enter** sendet die Nachricht, **Esc** verlässt das Schreibfeld. Andere Eingabefelder und Auswahllisten behalten ihre Tastatursteuerung.
 
-Die Leiste zeigt eine Vorschau mit Name und Profilbild. Am Tisch erscheint eine neue Nachricht zusätzlich kurz als Sprechblase beim Absender. Bei wenig Platz zeigt die Blase einen kürzeren Text oder drei Punkte. Auch in den Spielregeln, der Set-Auswahl und der Profilbearbeitung siehst du oben eine Vorschau.
+Die Leiste zeigt je nach Platz bis zu drei Nachrichten mit Namen und Profilbild. Scrolle direkt in der Leiste zurück, um ältere Beiträge zu lesen. Neue Nachrichten verschieben dabei deine Leseposition nicht. Der gelbe Pfeil bringt dich wieder ans Ende. Mit dem kleinen Pfeil rechts kannst du die Leiste auf eine Zeile verkleinern. Der Browser merkt sich deine Wahl.
 
-Tippe auf die Vorschau oder eine Sprechblase, um den Verlauf zu öffnen. Die Zahl an der Sprechblase zeigt die ungelesenen Nachrichten. Dein Entwurf bleibt beim Wechsel der Ansicht und beim Schließen des Verlaufs erhalten. Eine Nachricht darf bis zu 300 Zeichen lang sein.
+Über die **Sprechblase** öffnest du den Verlauf bei der ersten ungelesenen Nachricht. Die Zahl zeigt an, wie viele neue Nachrichten von anderen noch auf dich warten. Tippst du direkt auf eine Vorschau oder eine Sprechblase am Tisch, öffnet sich die passende Stelle im Verlauf. Auch in den Spielregeln, der Set-Auswahl und der Profilbearbeitung siehst du die neueste Nachricht.
+
+Mit dem **Smiley** fügst du ein Emoji an der Schreibposition ein. Erst wenn du auf Senden tippst, sehen es die anderen. Dein Entwurf bleibt beim Wechsel der Ansicht und beim Schließen des Verlaufs erhalten. Eine Nachricht darf bis zu 300 Zeichen lang sein.
+
+## Spielen auf dem Handy
+
+Am Spieltisch führt dich die gelbe Taste rechts unten direkt zur aktuellen Aufgabe. Beim Tippen zeigt die Auswahlliste neben jeder Nummer auch die Aufgabe. Deine eigene Aufgabe ist gelb markiert. Im Querformat stehen auf breiteren Handys die Aufgaben und Tipps in der Kartenansicht nebeneinander.
 
 Der Server hält die letzten 80 Nachrichten pro Raum im Arbeitsspeicher. Wer später beitritt, sieht nur Nachrichten ab dem eigenen Beitritt. Bei einer Revanche bleibt der Chat bestehen. Wenn der Raum gelöscht oder der Server neu gestartet wird, endet auch der Chat.
 

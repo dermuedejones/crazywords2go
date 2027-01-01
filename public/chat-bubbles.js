@@ -18,7 +18,7 @@ export function setupBubbles(openHistory) {
   }
 
   function show(messages) {
-    for (const { name, text } of messages.slice(-3)) {
+    for (const { id, name, text } of messages.slice(-3)) {
       remove(name);
       if (active.size === 3) remove(active.keys().next().value);
       const button = document.createElement("button");
@@ -31,7 +31,7 @@ export function setupBubbles(openHistory) {
       button.append(content);
       button.onclick = (event) => {
         event.stopPropagation();
-        openHistory();
+        openHistory(id);
       };
       active.set(name, { button, timer: setTimeout(() => remove(name), 8500) });
     }
@@ -52,6 +52,8 @@ export function setupBubbles(openHistory) {
       seats.set(seat.title, seat.getBoundingClientRect());
     const stack = scene.querySelector(".table-stack").getBoundingClientRect();
     const blocked = [...seats.values(), stack];
+    const jump = scene.querySelector(".jump-game");
+    if (jump?.offsetWidth) blocked.push(jump.getBoundingClientRect());
     // Place the newest first. In a crowded corner, shorten the preview and
     // finally fall back to a small speech icon. The dock still shows the text.
     for (const [name, { button }] of [...active].reverse()) {

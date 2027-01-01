@@ -668,26 +668,32 @@ function render(previous) {
       html += `<h2 class="yellow">${word(s)}</h2>Wort abgegeben!${waiting}`;
     else
       html += `<div class="draft">${draft.map((i) => (i === -1 ? " " : s.tiles[i])).join("") || "…"}</div>
-    <div class="tiles">${s.tiles.map((c, i) => `<button data-tile="${i}" ${draft.includes(i) ? "disabled" : ""}>${c}</button>`).join("")}</div>
-    <div class="tools">${btn("space", "Lücke", "")}${btn("back", "⌫ Löschen", "")}</div><div id="voice"></div>${btn("word", "Wort abgeben")}${waiting}`;
+    <div class="letter-controls"><div class="tiles">${s.tiles.map((c, i) => `<button data-tile="${i}" ${draft.includes(i) ? "disabled" : ""}>${c}</button>`).join("")}</div>
+    <div class="tools">${btn("space", "Lücke", "")}${btn("back", "⌫ Löschen", "")}</div></div><div id="voice"></div>${btn("word", "Wort abgeben")}${waiting}`;
   } else if (phase === "vote") {
     html =
-      "<h2>Was passt wozu?</h2>" +
+      '<h2>Was passt wozu?</h2><div class="prompts">' +
       s.cards
         .map(
           (c, i) =>
-            `<div class="prompt"><b>${i + 1}</b>${esc(c)}${i === s.answer ? " (du)" : ""}</div>`,
+            `<div class="prompt${i === s.answer ? " mine" : ""}"><b>${i + 1}</b>${esc(c)}${i === s.answer ? " (du)" : ""}</div>`,
         )
-        .join("");
-    html += s.votes
-      ? " <h3>Tipps abgegeben!</h3>"
-      : ps
-          .map((p, i) =>
-            i === me
-              ? ""
-              : `<label class="row"><span>${word(p)} <small>· ${esc(p.name)}</small></span><select data-i="${i}"><option value="">?</option>${s.cards.map((_, j) => `<option value="${j}" ${votes[i] === j ? "selected" : votes.includes(j) ? "disabled" : ""}>${j + 1}</option>`).join("")}</select></label>`,
-          )
-          .join("") + btn("vote", "Tipps abgeben");
+        .join("") + "</div>";
+    if (s.votes) html += "<h3>Tipps abgegeben!</h3>";
+    else {
+      html += '<div class="votes">';
+      ps.forEach((p, i) => {
+        if (i === me) return;
+        const options = s.cards.map((card, j) => {
+          const selection = votes[i] === j ? "selected" : votes.includes(j) ? "disabled" : "";
+          return `<option value="${j}" ${selection}>${j + 1} · ${esc(card)}</option>`;
+        });
+        html += `<label class="row"><span>${word(p)} <small>· ${esc(p.name)}</small></span>
+          <span class="vote-choice"><b aria-hidden="true">${votes[i] == null ? "?" : votes[i] + 1}</b>
+          <select data-i="${i}"><option value="">?</option>${options.join("")}</select></span></label>`;
+      });
+      html += btn("vote", "Tipps abgeben") + "</div>";
+    }
     html += waiting;
   } else if (phase === "reveal") {
     html = reveal(s, previous);
@@ -712,7 +718,7 @@ function render(previous) {
   const focusAction =
     document.activeElement?.closest(".transport button")?.dataset.action;
   main.innerHTML = `${table ? tableHTML(s, previous, esc) : ""}
-  <div class="game-panel"><section class="card game ${results ? phase : ""}">${meta}${html}</section>
+  <div class="game-panel" id="game-panel" tabindex="-1"><section class="card game ${phase}">${meta}${html}</section>
   ${round && host && phase !== "end" ? btn("reset", "Partie abbrechen", "link") : ""}</div>`;
   if (table) arrangeSeats();
   chat.placeBubbles();
@@ -752,9 +758,10 @@ main.onchange = async (e) => {
     $(".qr").src = "/qr?link=" + encodeURIComponent(link);
     $(".invite small").textContent = invitationAddress(link);
   } else if (e.target.matches("select[data-i]")) {
-    votes[e.target.dataset.i] =
-      e.target.value === "" ? null : Number(e.target.value);
+    const index = e.target.dataset.i;
+    votes[index] = e.target.value === "" ? null : Number(e.target.value);
     render();
+    $(`.votes select[data-i="${index}"]`)?.focus({ preventScroll: true });
   }
 };
 main.onclick = async (e) => {
@@ -783,6 +790,12 @@ main.onclick = async (e) => {
   if (!state) return;
   if (b.hasAttribute("data-replay")) return replay(b);
   const a = b.dataset.action;
+  if (a === "jump") {
+    const panel = $("#game-panel");
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: "start" });
+    return;
+  }
   if (a === "profile") return editProfile();
   if (a === "rematch")
     return send(a, { ready: !state.players[state.me].rematch });

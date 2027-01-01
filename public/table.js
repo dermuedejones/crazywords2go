@@ -112,11 +112,18 @@ export function tableHTML(s, previous, esc) {
     })
     .join("");
   const deal = changed && (solved || previous?.author !== author);
+  const action = {
+    lobby: "Zum Raum", write: "Zum Wort", vote: "Zu den Tipps",
+    reveal: "Auflösung", scores: "Punkte", end: "Ergebnis",
+  }[phase];
   return `<section class="table-scene" aria-label="Spieltisch">
     <div class="table-top" aria-hidden="true"></div>
     ${seats}
     <div class="table-stack" role="status"><div class="table-card${solved ? " resolved" : ""}${deal ? " deal" : ""}">
       ${centerpiece(s, esc)}
     </div></div>
+    <button class="jump-game" data-action="jump" aria-controls="game-panel">
+      ${action}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+    </button>
   </section>`;
 }

@@ -2,6 +2,14 @@
 
 Die [Downloads auf GitHub](https://github.com/dermuedejones/crazywords2go/releases) enthalten die jeweiligen Spielversionen. Die Daten beziehen sich auf den Tag der Veröffentlichung in UTC.
 
+## v1.7.0 · 2027-01-01 · Mehr vom Chat sehen und leichter auf dem Handy spielen
+
+- Die Chatleiste zeigt je nach Platz bis zu drei Nachrichten. Scrolle zurück, ohne bei neuen Beiträgen die Stelle zu verlieren. Der gelbe Pfeil bringt dich ans Ende. Für mehr Platz kannst du die Leiste auf eine Zeile verkleinern.
+- Die Sprechblase öffnet den Verlauf bei der ersten ungelesenen Nachricht. Tippe auf eine Vorschau oder eine Sprechblase am Tisch, um direkt zu diesem Beitrag zu springen.
+- Mit dem Smiley fügst du ein Emoji in deinen Entwurf ein. Du entscheidest, wann du die Nachricht abschickst.
+- Auf dem Handy sind die Buchstaben größer und eine gelbe Taste führt vom Tisch direkt zur aktuellen Aufgabe. Beim Tippen zeigt die Auswahlliste auch den Aufgabentext.
+- Startseite, Lobby und Spielfeld passen sich an die Bildschirmgröße an. Im Querformat kannst du auf breiteren Handys Aufgaben und Tipps nebeneinander sehen.
+
 ## v1.6.2 · 2027-01-01 · Versionsverlauf im Spiel
 
 - Tippe auf das gelbe Logo, um die installierte Version und die Änderungen seit v1.0.0 zu sehen.

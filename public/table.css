@@ -181,21 +181,11 @@
 .table-page .round-meta {
   margin-bottom: 12px;
 }
-.table-page .tiles {
-  gap: 5px;
-}
-.table-page .tiles button {
-  flex: 1;
-  font-size: clamp(18px, 5vw, 23px);
-  border-radius: 9px;
-  border-width: 2px;
-  padding-block: 9px;
-}
-@media (min-width: 950px) {
+@container board (min-width: 660px) {
   .table-page main {
     display: grid;
-    width: min(94%, 1260px);
-    grid-template-columns: minmax(0, 1fr) clamp(390px, 35%, 450px);
+    width: min(96%, 1260px);
+    grid-template-columns: minmax(0, 1fr) max(310px, 42%);
     align-items: start;
     gap: clamp(16px, 3vw, 52px);
     margin-top: 3vh;
@@ -203,9 +193,6 @@
   .table-page .game-panel {
     margin-top: 0;
     width: 100%;
-  }
-  .table-scene {
-    top: 24px;
   }
 }
 @media (max-width: 415px) {
@@ -219,11 +206,60 @@
   position: relative;
   container-type: inline-size;
   isolation: isolate;
-  height: clamp(336px, 76vw, 468px);
+  height: clamp(304px, 76vw, 468px);
 }
-@media (min-width: 950px) {
+@container board (min-width: 660px) and (max-width: 949px) {
+  .table-scene {
+    height: clamp(312px, 41vw, 400px);
+  }
+}
+.table-scene:has(.table-hint) { min-height: 350px; }
+.jump-game {
+  display: none;
+}
+@container board (max-width: 659px) {
+  .table-scene { margin-bottom: 15px; }
+  .jump-game {
+    display: flex;
+    position: absolute;
+    right: 1%;
+    bottom: -8px;
+    gap: 3px;
+    width: auto;
+    min-height: 40px;
+    padding: 4px 6px;
+    font-size: 14px;
+    background: var(--yellow);
+    border-radius: 22px;
+    border-width: 2px;
+    box-shadow: 0 2px var(--ink);
+  }
+  .jump-game svg:not(.art) {
+    width: 16px;
+    height: 16px;
+  }
+}
+@container board (max-width: 335px) {
+  .jump-game { font-size: 13px; }
+}
+@container board (min-width: 950px) {
+  .table-page main {
+    width: min(94%, 1260px);
+    grid-template-columns: minmax(0, 1fr) clamp(390px, 35%, 450px);
+  }
+  .table-page .tiles {
+    gap: 5px;
+  }
+  .table-page .tiles button {
+    flex: 1;
+    font-size: 23px;
+    border-radius: 9px;
+    border-width: 2px;
+    padding-block: 9px;
+  }
   .table-scene {
     position: sticky;
+    top: 24px;
     height: clamp(430px, 42vw, 550px);
   }
 }
